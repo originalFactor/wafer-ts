@@ -10,7 +10,7 @@ Scope boundaries: library only. Do not add a CLI, proxy rotation/pooling, HTML s
 
 ## Architecture & Data Flow
 
-`createClient()` in `src/client.ts` owns the request pipeline. Public contracts live in `src/types.ts`, errors in `src/errors.ts`, and the public barrel is `src/index.ts` (the only tsup entry).
+`createClient()` in `src/client.ts` owns the request pipeline. Public contracts live in `src/types.ts`, errors in `src/errors.ts`, and the public barrel is `src/index.ts` (the only tsdown entry).
 
 1. Validate options (`timeout`, `retries`, `retryDelayMs`, `detectBytes`) and resolve the transport (default: lazy `impit`; otherwise a `Transport`, `FetchLike`, or custom object).
 2. Merge default and request headers (request wins case-insensitively), inject matching jar cookies, and run each transport operation under a linked timeout/abort controller.
@@ -58,7 +58,7 @@ npm install                    # install dev tooling and optional peers when pre
 npm run typecheck              # tsc --noEmit
 npm test                       # vitest run
 npm run test:watch             # vitest watch mode
-npm run build                  # tsup -> dist/index.js, index.cjs, .d.ts, .d.cts
+npm run build                  # tsdown -> dist/index.js, index.cjs, .d.ts, .d.cts
 npm run example:quickstart     # node examples/quickstart.mjs
 bun examples/quickstart.mjs    # Bun smoke
 npm pack --dry-run             # verify published file set
@@ -83,7 +83,7 @@ The quickstart prints exactly `solved 200 true 2`. CI runs on `ubuntu-latest` wi
 
 | Path | Purpose / contribution |
 | --- | --- |
-| `package.json`, `package-lock.json`, `tsup.config.ts`, `tsconfig.json`, `vitest.config.ts` | Package metadata, optional peer declarations, build/type/test configuration; single tsup entry `src/index.ts`; Vitest node environment. |
+| `package.json`, `package-lock.json`, `tsdown.config.ts`, `tsconfig.json`, `vitest.config.ts` | Package metadata, optional peer declarations, build/type/test configuration; single tsdown entry `src/index.ts`; Vitest node environment. |
 | `src/index.ts`, `src/types.ts`, `src/errors.ts` | Public exports, shared contract types, and error hierarchy/codes. |
 | `src/client.ts` | Options validation, jar mode, detector/solver wiring, timeout/retry loop, one-replay pipeline, `close()`. |
 | `src/cookies.ts`, `src/headers.ts`, `src/body.ts`, `src/response.ts` | Cookie jar behavior, ordered header operations, capped prefixes, response wrapping/metadata. |
@@ -96,7 +96,7 @@ The quickstart prints exactly `solved 200 true 2`. CI runs on `ubuntu-latest` wi
 ## Runtime/Tooling Preferences
 
 - **Package manager:** npm with `package-lock.json`; use `npm ci` in CI and commit lockfile changes when dependencies change.
-- **Build:** tsup builds ESM `.js`, CJS `.cjs`, and declarations `.d.ts`/`.d.cts` targeting Node 18. Public types must stay exportable from `src/index.ts`; generated declarations should contain no `any`.
+- **Build:** tsdown builds ESM `.js`, CJS `.cjs`, and declarations `.d.ts`/`.d.cts` targeting Node 18. Public types must stay exportable from `src/index.ts`; generated declarations should contain no `any`.
 - **Runtime support:** core Node `>=18` and Bun. Optional peers (`impit`, `node-wreq`, `patchright`) generally require Node `>=20`; Node 18 users inject fetch via `createFetchTransport(fetch)` or a custom `Transport`. Do not add peers to `devDependencies` or turn them into required dependencies.
 - **Reference checkout:** `reference/wafer/` is read-only inspiration/attribution material. Never commit or ship it; keep derivative attribution comments in source and entries in `NOTICE` / `test/fixtures/README.md`.
 

@@ -113,7 +113,7 @@ Here's why:
 * [![node-wreq][node-wreq-shield]][node-wreq-url]
 * [![patchright][patchright-shield]][patchright-url]
 
-Core runtime has no required dependencies. `tsup` builds ESM, CJS and
+Core runtime has no required dependencies. `tsdown` builds ESM, CJS and
 declarations; Vitest runs the deterministic offline suite; GitHub Actions
 verifies Node 18, 20, 22 and 24.
 

@@ -108,7 +108,7 @@ solver 注册表、RFC 6265 cookie jar、重试，以及只重放一次的请求
 * [![node-wreq][node-wreq-shield]][node-wreq-url]
 * [![patchright][patchright-shield]][patchright-url]
 
-核心运行时没有必需依赖。`tsup` 构建 ESM、CJS 与类型声明；Vitest 运行
+核心运行时没有必需依赖。`tsdown` 构建 ESM、CJS 与类型声明；Vitest 运行
 确定性的离线测试套件；GitHub Actions 验证 Node 18、20、22 与 24。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
