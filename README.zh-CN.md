@@ -14,7 +14,7 @@
 <br />
 <div align="center">
   <a href="https://github.com/originalFactor/wafer-ts">
-    <img src="https://raw.githubusercontent.com/originalFactor/wafer-ts/main/icon-band.svg" alt="wafer-ts logo" width="360" height="96">
+    <img src="icon-band.svg" alt="wafer-ts logo" width="360" height="96">
   </a>
 
   <p align="center">
