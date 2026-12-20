@@ -1,0 +1,62 @@
+{
+  "name": "wafer-ts",
+  "version": "0.1.0",
+  "description": "Anti-detection HTTP client for Node and Bun with typed challenge detection, solvers, cookies and retry.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "peerDependencies": {
+    "impit": ">=0.13.0 <1",
+    "node-wreq": ">=3.0.0 <5",
+    "patchright": ">=1.59.1 <2"
+  },
+  "peerDependenciesMeta": {
+    "impit": {
+      "optional": true
+    },
+    "node-wreq": {
+      "optional": true
+    },
+    "patchright": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "example:quickstart": "node examples/quickstart.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

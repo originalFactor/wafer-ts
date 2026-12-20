@@ -1,0 +1,19 @@
+wafer-ts
+Derived from Python wafer (https://github.com/Averyy/wafer), licensed under
+the Apache License, Version 2.0.
+
+Ported or adapted material from Python wafer:
+- ACW SC v2 solver algorithm, shuffle table, XOR key, and test vector
+  (wafer/_solvers.py, tests/test_solvers.py).
+- Baxia/TMD marker and structural detection notes
+  (wafer/_tmd.py, wafer/_challenge.py).
+- Cloudflare challenge marker and JSD beacon notes (wafer/_challenge.py).
+- Test fixtures copied verbatim from tests/fixtures/:
+  - alibaba_tmd_search_punishment_2026-12-02.html
+  - aliexpress_tmd_dialog_document_2026-12-02.html
+  - cloudflare_waf_block_jsd_2026-11-24.html
+  - cloudflare_waf_block_1020.html
+  - cloudflare_origin_403_2026-11-24.html
+
+Synthetic fixtures in test/fixtures (acw-challenge.html,
+cloudflare-challenge.html, baxia-rgv587.html) were authored for wafer-ts.
