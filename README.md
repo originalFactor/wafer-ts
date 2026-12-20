@@ -1,14 +1,136 @@
-# wafer-ts
+<a id="readme-top"></a>
 
-Anti-detection HTTP client for Node.js (`>=18`) and Bun. `wafer-ts` is
-explicitly inspired by [Python wafer](https://github.com/Averyy/wafer) and
+<!-- PROJECT SHIELDS -->
+[![Contributors][contributors-shield]][contributors-url]
+[![Forks][forks-shield]][forks-url]
+[![Stargazers][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+[![License][license-shield]][license-url]
+[![Node.js][node-shield]][node-url]
+[![Bun][bun-shield]][bun-url]
+[![TypeScript][typescript-shield]][typescript-url]
+
+<!-- PROJECT LOGO -->
+<br />
+<div align="center">
+  <a href="https://github.com/originalFactor/wafer-ts">
+    <img src="https://raw.githubusercontent.com/originalFactor/wafer-ts/main/icon-band.svg" alt="wafer-ts logo" width="360" height="96">
+  </a>
+
+  <p align="center">
+    Anti-detection HTTP client for Node.js (18+) and Bun with typed challenge
+    detection, a solver registry, an RFC 6265 cookie jar, retries and a
+    one-replay request pipeline.
+    <br />
+    <a href="#usage"><strong>Explore the docs »</strong></a>
+    <br />
+    <br />
+    <a href="https://github.com/originalFactor/wafer-ts">Repository</a>
+    &middot;
+    <a href="https://github.com/originalFactor/wafer-ts/issues/new?labels=bug">Report Bug</a>
+    &middot;
+    <a href="https://github.com/originalFactor/wafer-ts/issues/new?labels=enhancement">Request Feature</a>
+    &middot;
+    <a href="README.zh-CN.md">简体中文</a>
+  </p>
+</div>
+
+<!-- TABLE OF CONTENTS -->
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li>
+      <a href="#about-the-project">About The Project</a>
+      <ul>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#getting-started">Getting Started</a>
+      <ul>
+        <li><a href="#prerequisites">Prerequisites</a></li>
+        <li><a href="#installation">Installation</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#usage">Usage</a>
+      <ul>
+        <li><a href="#quickstart">Quickstart</a></li>
+        <li><a href="#client-options">Client options</a></li>
+        <li><a href="#responses-and-metadata">Responses and metadata</a></li>
+        <li><a href="#cookies">Cookies</a></li>
+        <li><a href="#detection-solving-and-retry">Detection, solving and retry</a></li>
+        <li><a href="#write-a-detector-and-solver">Write a detector and solver</a></li>
+        <li><a href="#browser-solver">Browser solver</a></li>
+        <li><a href="#transports">Transports</a></li>
+        <li><a href="#errors">Errors</a></li>
+      </ul>
+    </li>
+    <li><a href="#roadmap">Roadmap</a></li>
+    <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#contact">Contact</a></li>
+    <li><a href="#disclaimer">Disclaimer</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
+
+<!-- ABOUT THE PROJECT -->
+## About The Project
+
+`wafer-ts` is an anti-detection HTTP client for Node.js (`>=18`) and Bun. It
+is explicitly inspired by [Python wafer](https://github.com/Averyy/wafer) and
 licensed under Apache-2.0, but it is an independent TypeScript package, not
 the Python package. Fingerprinting stays in pluggable transports (lazy
 optional `impit` by default, optional `node-wreq`, or any injected fetch);
 `wafer-ts` adds typed challenge detection, a solver registry, an RFC 6265
 cookie jar, retries, and a one-replay request pipeline.
 
-## Install
+Here's why:
+* **Transport-agnostic fingerprinting.** Native TLS/HTTP fingerprints live
+  behind a small `Transport` contract, so backends can be swapped without
+  rewriting request logic.
+* **Challenge-aware pipeline.** Built-in ACW, Baxia and Cloudflare detectors
+  pair with a solver registry; cookies are installed and the original request
+  is replayed exactly once.
+* **Boring where it matters.** Ordered, case-preserving headers, pragmatic
+  RFC 6265 cookie semantics, capped body-prefix inspection and typed errors
+  with stable codes.
+* **No required native dependencies.** Optional peers (`impit`, `node-wreq`,
+  `patchright`) are lazy-loaded and fail with typed, actionable errors, so the
+  package installs and imports anywhere Node `>=18` or Bun runs.
+* **Typed extensibility.** Custom detectors, solvers, transports and an
+  optional browser solver plug in through public interfaces.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Built With
+
+* [![TypeScript][typescript-shield]][typescript-url]
+* [![Node.js][node-shield]][node-url]
+* [![Bun][bun-shield]][bun-url]
+* [![impit][impit-shield]][impit-url]
+* [![node-wreq][node-wreq-shield]][node-wreq-url]
+* [![patchright][patchright-shield]][patchright-url]
+
+Core runtime has no required dependencies. `tsup` builds ESM, CJS and
+declarations; Vitest runs the deterministic offline suite; GitHub Actions
+verifies Node 18, 20, 22 and 24.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- GETTING STARTED -->
+## Getting Started
+
+### Prerequisites
+
+* Node.js `>=18` or Bun.
+* npm (the repository commits `package-lock.json` and CI uses `npm ci`).
+* Optional native peers — `impit` 0.14.x, `node-wreq` 4.x and `patchright` —
+  currently require Node `>=20`. On Node 18, inject a fetch implementation
+  with `createFetchTransport(fetch)` or provide a custom `Transport`.
+
+### Installation
 
 ```bash
 npm install wafer-ts impit
@@ -24,14 +146,17 @@ npx patchright install chromium
 ```
 
 Core `wafer-ts` has no required native dependencies and targets Node `>=18`
-and Bun. `impit` 0.14.x, `node-wreq` 4.x and `patchright` currently require
-Node `>=20`; on Node 18, inject a fetch implementation with
-`createFetchTransport(fetch)` or a custom `Transport`. Optional peers are
-loaded lazily with dynamic `import()` and missing packages throw typed
-`BackendUnavailableError` / `BrowserSolverUnavailableError` errors rather
-than failing at install or import time.
+and Bun. Optional peers are loaded lazily with dynamic `import()`; missing
+packages throw typed `BackendUnavailableError` /
+`BrowserSolverUnavailableError` errors rather than failing at install or
+import time.
 
-## Quickstart
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- USAGE EXAMPLES -->
+## Usage
+
+### Quickstart
 
 ```js
 import { createClient, createFetchTransport } from "wafer-ts";
@@ -80,11 +205,14 @@ Expected output:
 solved 200 true 2
 ```
 
-The same example lives in `examples/quickstart.mjs` and is run by CI after
-`npm run build` (`npm run example:quickstart`) and under Bun
-(`bun examples/quickstart.mjs`).
+The same example lives in
+[`examples/quickstart.mjs`](https://github.com/originalFactor/wafer-ts/blob/main/examples/quickstart.mjs)
+and is run by CI after `npm run build` (`npm run example:quickstart`) and
+under Bun (`bun examples/quickstart.mjs`).
 
-## Client options
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Client options
 
 ```ts
 const client = createClient({
@@ -132,7 +260,9 @@ bodies are intentionally not accepted. After `close()`, later requests throw
 `WaferError` with code `ERR_CLIENT_CLOSED`; `close()` invokes
 `transport.close()` once.
 
-## Responses and metadata
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Responses and metadata
 
 Every request resolves to a `WaferResponse`:
 
@@ -156,7 +286,9 @@ returned response body remains readable. Bodyless responses (`HEAD`, `204`,
 never overwrites a detected challenge: a retryable status that is also a
 challenge goes to the solver path.
 
-## Cookies
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Cookies
 
 `CookieJar` is an in-memory, dependency-free RFC 6265 subset:
 
@@ -183,7 +315,9 @@ first, then explicit caller `Cookie` pairs whose names are not in the jar
 redirect hops are not captured. The jar is in-memory only; it is never shared
 between processes or persisted.
 
-## Detection, solving and retry
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Detection, solving and retry
 
 Built-in detector order is `acwDetector`, `baxiaDetector`,
 `cloudflareDetector`, after custom `detectors`. Detection uses the status,
@@ -222,7 +356,9 @@ initial transport attempts. Transport errors are retried unless the caller's
 signal aborted; per-operation timeouts count as retryable. After retries are
 exhausted, errors propagate (`WaferTimeoutError` for the client's own timer).
 
-## Write a detector and solver
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Write a detector and solver
 
 ```ts
 import {
@@ -286,7 +422,9 @@ Registration rules:
   `{ status: "unsolved", requiresBrowser: true, reason: "..." }`; this becomes
   `ChallengeSolveError` with code `ERR_BROWSER_REQUIRED`.
 
-## Browser solver
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Browser solver
 
 `createPatchrightBrowserSolver(options?)` returns a lazy `BrowserSolver` for
 Cloudflare. Construction performs no imports or browser launches; the first
@@ -338,7 +476,9 @@ interactive CAPTCHA clicking and no persistent profile. Passing
 `browserSolver: false` gives `ERR_BROWSER_REQUIRED` when Cloudflare needs a
 browser.
 
-## Transports
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Transports
 
 ```ts
 import {
@@ -383,7 +523,9 @@ const client = createClient({ transport: impit });
   captured. `redirect` is forwarded when defined. Custom transports implement
   `{ name, fetch(request), close?() }`.
 
-## Errors
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Errors
 
 | Class | Code | When |
 | --- | --- | --- |
@@ -399,13 +541,141 @@ All `WaferError` instances expose `code: string` and optional `cause`.
 `ChallengeSolveError` additionally exposes `challenge`, `url`, `solverId`,
 `requiresBrowser`, and `response` (`WaferResponse | null`).
 
-## Attribution and disclaimer
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-`wafer-ts` is Apache-2.0 licensed and derived from
-[Python wafer](https://github.com/Averyy/wafer), also Apache-2.0. The ACW SC
-v2 algorithm, Baxia/Cloudflare detection notes and referenced fixtures are
-attributed in `NOTICE`, source comments and `test/fixtures/README.md`.
+<!-- ROADMAP -->
+## Roadmap
+
+- [x] Full request pipeline: retries, challenge detection, solver registry,
+  cookie jar and one-replay handling
+- [x] Built-in ACW and Baxia warm-up solvers
+- [x] Optional `patchright` Cloudflare browser solver
+- [x] Custom detectors, solvers and transports through public contracts
+- [ ] Additional built-in WAF detectors/solvers (Akamai, DataDome, Kasada,
+  PerimeterX)
+- [ ] Interactive CAPTCHA clicking
+- [ ] Persistent browser profiles
+
+The unchecked items are documented current limits, not built-in behavior
+today; see [Detection, solving and retry](#detection-solving-and-retry) and
+[Browser solver](#browser-solver). See the
+[open issues](https://github.com/originalFactor/wafer-ts/issues) for a full
+list of proposed features and known issues.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- CONTRIBUTING -->
+## Contributing
+
+Contributions are what make the open source community such an amazing place
+to learn, inspire, and create. Any contributions you make are **greatly
+appreciated**.
+
+If you have a suggestion that would make this better, please fork the repo
+and create a pull request. You can also simply open an issue with the tag
+"enhancement". Don't forget to give the project a star! Thanks again!
+
+1. Fork the project
+2. Clone your fork
+   (`git clone https://github.com/<your-username>/wafer-ts.git`) and install
+   dependencies (`npm ci`)
+3. Create your feature branch (`git checkout -b feature/my-feature`)
+4. Make your change; keep tests deterministic and offline
+5. Run the repository checks:
+   ```bash
+   npm run typecheck
+   npm test
+   npm run build
+   npm run example:quickstart
+   npm pack --dry-run
+   ```
+6. Commit your changes (`git commit -m 'Add some feature'`)
+7. Push to the branch (`git push origin feature/my-feature`)
+8. Open a pull request
+
+When public API or behavior changes, update
+[`README.md`](https://github.com/originalFactor/wafer-ts/blob/main/README.md)
+and
+[`README.zh-CN.md`](https://github.com/originalFactor/wafer-ts/blob/main/README.zh-CN.md)
+in parallel. Keep the quickstart code block identical to
+[`examples/quickstart.mjs`](https://github.com/originalFactor/wafer-ts/blob/main/examples/quickstart.mjs)
+and preserve its expected output `solved 200 true 2`.
+
+### Top contributors
+
+<a href="https://github.com/originalFactor/wafer-ts/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=originalFactor/wafer-ts" alt="Top contributors" />
+</a>
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- LICENSE -->
+## License
+
+Distributed under the Apache License 2.0. See
+[`LICENSE`](https://github.com/originalFactor/wafer-ts/blob/main/LICENSE) for
+more information. `wafer-ts` is derived from
+[Python wafer](https://github.com/Averyy/wafer), also Apache-2.0; attribution
+details live in
+[`NOTICE`](https://github.com/originalFactor/wafer-ts/blob/main/NOTICE),
+source comments and
+[`test/fixtures/README.md`](https://github.com/originalFactor/wafer-ts/blob/main/test/fixtures/README.md).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- CONTACT -->
+## Contact
+
+originalFactor - [github.com/originalFactor](https://github.com/originalFactor)
+
+Project Link: [https://github.com/originalFactor/wafer-ts](https://github.com/originalFactor/wafer-ts)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- DISCLAIMER -->
+## Disclaimer
 
 Use `wafer-ts` only against systems you own or are authorized to test. It is
 best-effort anti-detection tooling, not a guarantee of bypassing any given
-WAF. Contributions and solver improvements are welcome via pull requests.
+WAF.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- ACKNOWLEDGMENTS -->
+## Acknowledgments
+
+* [Python wafer](https://github.com/Averyy/wafer) — inspiration, Apache-2.0
+  derivative attribution, ACW SC v2 algorithm notes and copied test fixtures.
+* [impit](https://www.npmjs.com/package/impit),
+  [node-wreq](https://www.npmjs.com/package/node-wreq) and
+  [patchright](https://www.npmjs.com/package/patchright) — optional transport
+  and browser backends.
+* [othneildrew/Best-README-Template](https://github.com/othneildrew/Best-README-Template)
+  — README structure.
+* [Img Shields](https://shields.io) — README badges.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- MARKDOWN LINKS & IMAGES -->
+[contributors-shield]: https://img.shields.io/github/contributors/originalFactor/wafer-ts.svg?style=for-the-badge
+[contributors-url]: https://github.com/originalFactor/wafer-ts/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/originalFactor/wafer-ts.svg?style=for-the-badge
+[forks-url]: https://github.com/originalFactor/wafer-ts/network/members
+[stars-shield]: https://img.shields.io/github/stars/originalFactor/wafer-ts.svg?style=for-the-badge
+[stars-url]: https://github.com/originalFactor/wafer-ts/stargazers
+[issues-shield]: https://img.shields.io/github/issues/originalFactor/wafer-ts.svg?style=for-the-badge
+[issues-url]: https://github.com/originalFactor/wafer-ts/issues
+[license-shield]: https://img.shields.io/github/license/originalFactor/wafer-ts.svg?style=for-the-badge
+[license-url]: https://github.com/originalFactor/wafer-ts/blob/main/LICENSE
+[node-shield]: https://img.shields.io/badge/Node.js-%3E%3D18-5FA04E.svg?style=for-the-badge&logo=nodedotjs&logoColor=white
+[node-url]: https://nodejs.org/
+[bun-shield]: https://img.shields.io/badge/Bun-runtime-000000.svg?style=for-the-badge&logo=bun&logoColor=white
+[bun-url]: https://bun.sh/
+[typescript-shield]: https://img.shields.io/badge/TypeScript-5.x-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white
+[typescript-url]: https://www.typescriptlang.org/
+[impit-shield]: https://img.shields.io/badge/impit-optional-6E56CF.svg?style=for-the-badge
+[impit-url]: https://www.npmjs.com/package/impit
+[node-wreq-shield]: https://img.shields.io/badge/node--wreq-optional-2E8B57.svg?style=for-the-badge
+[node-wreq-url]: https://www.npmjs.com/package/node-wreq
+[patchright-shield]: https://img.shields.io/badge/patchright-optional-2E8B57.svg?style=for-the-badge
+[patchright-url]: https://www.npmjs.com/package/patchright

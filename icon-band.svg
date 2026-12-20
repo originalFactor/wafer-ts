@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" width="360" height="96" fill="none">
+  <defs>
+    <linearGradient id="iconBg" x1="8" y1="8" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111827" />
+      <stop offset="100%" stop-color="#030712" />
+    </linearGradient>
+    <linearGradient id="amberAccent" x1="24" y1="22" x2="72" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="55%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+  </defs>
+
+  
+  <rect x="8" y="8" width="80" height="80" rx="18" fill="url(#iconBg)" stroke="#334155" stroke-width="1.5" />
+
+  
+  <polygon points="48,20 74,48 48,76 22,48" fill="#1E293B" stroke="url(#amberAccent)" stroke-width="2.5" stroke-linejoin="round" />
+  <line x1="34" y1="34" x2="62" y2="62" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="1.5" />
+  <line x1="62" y1="34" x2="34" y2="62" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="1.5" />
+
+  
+  <polyline points="28,46 39,60 48,37 57,60 68,46" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+
+  
+  <rect x="64" y="64" width="26" height="22" rx="6" fill="#3178C6" stroke="#030712" stroke-width="2.5" />
+  <text x="77" y="79" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF" text-anchor="middle">TS</text>
+
+  
+  <text x="108" y="56" font-family="ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, &#39;Segoe UI&#39;, Roboto, sans-serif" font-size="40" font-weight="800" letter-spacing="-1.2" fill="currentColor">
+    wafer<tspan fill="#3178C6">-ts</tspan>
+  </text>
+  <text x="110" y="74" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="0.5" fill="#64748B">
+    ANTI-DETECTION HTTP CLIENT
+  </text>
+</svg>

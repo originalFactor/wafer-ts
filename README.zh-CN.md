@@ -1,13 +1,130 @@
-# wafer-ts
+<a id="readme-top"></a>
 
-面向 Node.js（`>=18`）与 Bun 的反检测 HTTP 客户端。`wafer-ts` 明确受
-[Python wafer](https://github.com/Averyy/wafer) 启发，采用 Apache-2.0
-许可，但它是独立的 TypeScript 包，不是 Python 包。指纹能力保留在可插拔的
-transport 中（默认懒加载可选依赖 `impit`，可选 `node-wreq`，或注入任意
-fetch）；`wafer-ts` 自身提供带类型的挑战检测、solver 注册表、RFC 6265
-cookie jar、重试，以及只重放一次的请求流水线。
+<!-- PROJECT SHIELDS -->
+[![Contributors][contributors-shield]][contributors-url]
+[![Forks][forks-shield]][forks-url]
+[![Stargazers][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+[![License][license-shield]][license-url]
+[![Node.js][node-shield]][node-url]
+[![Bun][bun-shield]][bun-url]
+[![TypeScript][typescript-shield]][typescript-url]
 
-## 安装
+<!-- PROJECT LOGO -->
+<br />
+<div align="center">
+  <a href="https://github.com/originalFactor/wafer-ts">
+    <img src="https://raw.githubusercontent.com/originalFactor/wafer-ts/main/icon-band.svg" alt="wafer-ts logo" width="360" height="96">
+  </a>
+
+  <p align="center">
+    面向 Node.js（18+）与 Bun 的反检测 HTTP 客户端，提供带类型的挑战检测、
+    solver 注册表、RFC 6265 cookie jar、重试以及只重放一次的请求流水线。
+    <br />
+    <a href="#使用"><strong>浏览文档 »</strong></a>
+    <br />
+    <br />
+    <a href="https://github.com/originalFactor/wafer-ts">GitHub 仓库</a>
+    &middot;
+    <a href="https://github.com/originalFactor/wafer-ts/issues/new?labels=bug">报告 Bug</a>
+    &middot;
+    <a href="https://github.com/originalFactor/wafer-ts/issues/new?labels=enhancement">请求新功能</a>
+    &middot;
+    <a href="README.md">English</a>
+  </p>
+</div>
+
+<!-- TABLE OF CONTENTS -->
+<details>
+  <summary>目录</summary>
+  <ol>
+    <li>
+      <a href="#关于项目">关于项目</a>
+      <ul>
+        <li><a href="#技术栈">技术栈</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#开始使用">开始使用</a>
+      <ul>
+        <li><a href="#前置要求">前置要求</a></li>
+        <li><a href="#安装">安装</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#使用">使用</a>
+      <ul>
+        <li><a href="#快速上手">快速上手</a></li>
+        <li><a href="#客户端选项">客户端选项</a></li>
+        <li><a href="#响应与元数据">响应与元数据</a></li>
+        <li><a href="#cookie">Cookie</a></li>
+        <li><a href="#检测求解与重试">检测、求解与重试</a></li>
+        <li><a href="#编写-detector-与-solver">编写 detector 与 solver</a></li>
+        <li><a href="#浏览器-solver">浏览器 solver</a></li>
+        <li><a href="#transport">Transport</a></li>
+        <li><a href="#错误">错误</a></li>
+      </ul>
+    </li>
+    <li><a href="#路线图">路线图</a></li>
+    <li><a href="#贡献">贡献</a></li>
+    <li><a href="#许可证">许可证</a></li>
+    <li><a href="#联系">联系</a></li>
+    <li><a href="#免责声明">免责声明</a></li>
+    <li><a href="#致谢">致谢</a></li>
+  </ol>
+</details>
+
+<!-- ABOUT THE PROJECT -->
+## 关于项目
+
+`wafer-ts` 是面向 Node.js（`>=18`）与 Bun 的反检测 HTTP 客户端。它是独立的
+TypeScript 包，不是 Python 包，明确受
+[Python wafer](https://github.com/Averyy/wafer) 启发并采用 Apache-2.0
+许可。指纹能力保留在可插拔的 transport 中（默认懒加载可选依赖 `impit`，
+可选 `node-wreq`，或注入任意 fetch）；`wafer-ts` 自身提供带类型的挑战检测、
+solver 注册表、RFC 6265 cookie jar、重试，以及只重放一次的请求流水线。
+
+为什么选择 `wafer-ts`：
+* **指纹与流水线解耦。** 原生 TLS/HTTP 指纹封装在精简的 `Transport` 契约后，
+  切换后端无需重写请求逻辑。
+* **感知 challenge 的流水线。** 内置 ACW、Baxia 与 Cloudflare detector，
+  配合 solver 注册表；写入 cookie 后对原始请求恰好重放一次。
+* **关键细节可靠。** 有序且保留大小写的 header、务实的 RFC 6265 cookie
+  语义、有上限的 body 前缀检测，以及带稳定 code 的类型化错误。
+* **无必需本地依赖。** 可选依赖（`impit`、`node-wreq`、`patchright`）按需
+  懒加载，缺包时抛出带类型且可操作的错误，因此在 Node `>=18` 或 Bun 上
+  均可安装和导入。
+* **类型化扩展能力。** 自定义 detector、solver、transport 与可选浏览器
+  solver 通过公开接口接入。
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### 技术栈
+
+* [![TypeScript][typescript-shield]][typescript-url]
+* [![Node.js][node-shield]][node-url]
+* [![Bun][bun-shield]][bun-url]
+* [![impit][impit-shield]][impit-url]
+* [![node-wreq][node-wreq-shield]][node-wreq-url]
+* [![patchright][patchright-shield]][patchright-url]
+
+核心运行时没有必需依赖。`tsup` 构建 ESM、CJS 与类型声明；Vitest 运行
+确定性的离线测试套件；GitHub Actions 验证 Node 18、20、22 与 24。
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- GETTING STARTED -->
+## 开始使用
+
+### 前置要求
+
+* Node.js `>=18` 或 Bun。
+* npm（仓库提交了 `package-lock.json`，CI 使用 `npm ci`）。
+* 可选本地依赖 —— `impit` 0.14.x、`node-wreq` 4.x 与 `patchright` 目前要求
+  Node `>=20`。在 Node 18 上请通过 `createFetchTransport(fetch)` 注入 fetch，
+  或提供自定义 `Transport`。
+
+### 安装
 
 ```bash
 npm install wafer-ts impit
@@ -21,14 +138,17 @@ npm install wafer-ts patchright   # 可选浏览器 solver
 npx patchright install chromium
 ```
 
-`wafer-ts` 核心没有必需的本地依赖，支持 Node `>=18` 与 Bun。`impit`
-0.14.x、`node-wreq` 4.x 与 `patchright` 目前要求 Node `>=20`；在 Node 18
-上请通过 `createFetchTransport(fetch)` 注入 fetch，或提供自定义
-`Transport`。可选依赖通过动态 `import()` 懒加载，缺包时抛出带类型的
-`BackendUnavailableError` / `BrowserSolverUnavailableError`，不会拖累安装或
-导入阶段。
+`wafer-ts` 核心没有必需的本地依赖，支持 Node `>=18` 与 Bun。可选依赖通过
+动态 `import()` 懒加载，缺包时抛出带类型的
+`BackendUnavailableError` / `BrowserSolverUnavailableError`，不会在安装或
+导入阶段失败。
 
-## 快速开始
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- USAGE EXAMPLES -->
+## 使用
+
+### 快速上手
 
 ```js
 import { createClient, createFetchTransport } from "wafer-ts";
@@ -77,11 +197,14 @@ console.log(text, response.status, response.ok, calls);
 solved 200 true 2
 ```
 
-同一示例位于 `examples/quickstart.mjs`，CI 会在 `npm run build` 后运行
-`npm run example:quickstart`，并在 Bun 下运行
-`bun examples/quickstart.mjs`。
+同一示例位于
+[`examples/quickstart.mjs`](https://github.com/originalFactor/wafer-ts/blob/main/examples/quickstart.mjs)，
+CI 会在 `npm run build` 后运行 `npm run example:quickstart`，并在 Bun 下
+运行 `bun examples/quickstart.mjs`。
 
-## 客户端选项
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### 客户端选项
 
 ```ts
 const client = createClient({
@@ -127,7 +250,9 @@ const client = createClient({
 之后再请求会抛 code 为 `ERR_CLIENT_CLOSED` 的 `WaferError`；`close()` 只调用
 一次 `transport.close()`。
 
-## 响应与元数据
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### 响应与元数据
 
 每次请求返回 `WaferResponse`：
 
@@ -148,7 +273,9 @@ const client = createClient({
 空前缀。普通重试的状态判断不会覆盖已检测到的 challenge：可重试状态同时是
 challenge 时进入 solver 分支。
 
-## Cookie
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### Cookie
 
 `CookieJar` 是无依赖、内存中的 RFC 6265 子集实现：
 
@@ -172,7 +299,9 @@ transport 自行处理，因此 jar 只能看到最终/返回响应上的 `Set-C
 中间重定向响应设置的 cookie 不会捕获。jar 仅存于内存，不跨进程共享，
 也不持久化。
 
-## 检测、求解与重试
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### 检测、求解与重试
 
 内置 detector 顺序为 `acwDetector`、`baxiaDetector`、`cloudflareDetector`，
 排在自定义 `detectors` 之后。检测输入包含状态码、headers、URL、body 前缀
@@ -209,7 +338,9 @@ transport 尝试。transport 抛错会重试，除非调用方 signal 已中止�
 超时视为可重试。重试耗尽后原样抛出错误（客户端自身计时器对应
 `WaferTimeoutError`）。
 
-## 编写 detector 与 solver
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### 编写 detector 与 solver
 
 ```ts
 import {
@@ -269,7 +400,9 @@ const client = createClient({
   `{ status: "unsolved", requiresBrowser: true, reason: "..." }`，流水线会
   转为 code 为 `ERR_BROWSER_REQUIRED` 的 `ChallengeSolveError`。
 
-## 浏览器 solver
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### 浏览器 solver
 
 `createPatchrightBrowserSolver(options?)` 返回用于 Cloudflare 的懒加载
 `BrowserSolver`。构造时不导入模块、不启动浏览器；首次 `solve()` 才动态
@@ -317,7 +450,9 @@ code 为 `ERR_BROWSER_SOLVE_TIMEOUT` 的 `WaferError`；调用方中止时抛携
 交互式验证码，不使用持久 profile。设置 `browserSolver: false` 时，
 Cloudflare 会以 `ERR_BROWSER_REQUIRED` 失败。
 
-## Transport
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### Transport
 
 ```ts
 import {
@@ -361,7 +496,9 @@ const client = createClient({ transport: impit });
 - 重定向由 transport 管理；只捕获返回/最终响应的 cookie。`redirect` 在
   定义时转发。自定义 transport 实现 `{ name, fetch(request), close?() }`。
 
-## 错误
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+### 错误
 
 | 类 | Code | 场景 |
 | --- | --- | --- |
@@ -377,12 +514,131 @@ const client = createClient({ transport: impit });
 `ChallengeSolveError` 还包含 `challenge`、`url`、`solverId`、
 `requiresBrowser`、`response`（`WaferResponse | null`）。
 
-## 署名与免责声明
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
-`wafer-ts` 采用 Apache-2.0 许可，派生自同样采用 Apache-2.0 的
-[Python wafer](https://github.com/Averyy/wafer)。ACW SC v2 算法、
-Baxia/Cloudflare 检测说明以及引用的测试夹具均在 `NOTICE`、源码注释和
-`test/fixtures/README.md` 中署名。
+<!-- ROADMAP -->
+## 路线图
 
-请仅对自有或已获授权的系统使用 `wafer-ts`。它是尽力而为的反检测工具，
-不保证绕过任意 WAF。欢迎通过 pull request 贡献 solver 与改进。
+- [x] 完整请求流水线：重试、挑战检测、solver 注册表、cookie jar 与只重放
+  一次的处理
+- [x] 内置 ACW 与 Baxia 预热 solver
+- [x] 可选 `patchright` Cloudflare 浏览器 solver
+- [x] 通过公开契约扩展自定义 detector、solver 与 transport
+- [ ] 更多内置 WAF detector/solver（Akamai、DataDome、Kasada、PerimeterX）
+- [ ] 交互式验证码点击
+- [ ] 持久浏览器 profile
+
+未勾选项是当前已记录的边界，并非现有内置能力；详见
+[检测、求解与重试](#检测求解与重试)与[浏览器 solver](#浏览器-solver)。
+完整的功能建议与已知问题列表见
+[open issues](https://github.com/originalFactor/wafer-ts/issues)。
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- CONTRIBUTING -->
+## 贡献
+
+开源社区正是因为有贡献者才如此精彩。任何贡献都**非常受欢迎**。
+
+如果有改进建议，欢迎 fork 仓库并创建 pull request，也可以直接提交带
+"enhancement" 标签的 issue。别忘了给项目点个 star！谢谢！
+
+1. Fork 项目
+2. 克隆你的 fork（`git clone https://github.com/<your-username>/wafer-ts.git`）
+   并安装依赖（`npm ci`）
+3. 创建功能分支（`git checkout -b feature/my-feature`）
+4. 完成修改；测试必须保持确定性与离线
+5. 运行仓库检查：
+   ```bash
+   npm run typecheck
+   npm test
+   npm run build
+   npm run example:quickstart
+   npm pack --dry-run
+   ```
+6. 提交修改（`git commit -m 'Add some feature'`）
+7. 推送分支（`git push origin feature/my-feature`）
+8. 创建 pull request
+
+当公开 API 或行为变化时，请同步更新
+[`README.md`](https://github.com/originalFactor/wafer-ts/blob/main/README.md) 与
+[`README.zh-CN.md`](https://github.com/originalFactor/wafer-ts/blob/main/README.zh-CN.md)。
+快速上手代码块必须与
+[`examples/quickstart.mjs`](https://github.com/originalFactor/wafer-ts/blob/main/examples/quickstart.mjs)
+保持一致，预期输出必须保留为 `solved 200 true 2`。
+
+### 贡献者
+
+<a href="https://github.com/originalFactor/wafer-ts/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=originalFactor/wafer-ts" alt="贡献者" />
+</a>
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- LICENSE -->
+## 许可证
+
+本项目采用 Apache License 2.0 许可，详情见
+[`LICENSE`](https://github.com/originalFactor/wafer-ts/blob/main/LICENSE)。
+`wafer-ts` 派生自同样采用 Apache-2.0 的
+[Python wafer](https://github.com/Averyy/wafer)；署名信息位于
+[`NOTICE`](https://github.com/originalFactor/wafer-ts/blob/main/NOTICE)、源码注释与
+[`test/fixtures/README.md`](https://github.com/originalFactor/wafer-ts/blob/main/test/fixtures/README.md)。
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- CONTACT -->
+## 联系
+
+originalFactor - [github.com/originalFactor](https://github.com/originalFactor)
+
+项目链接：[https://github.com/originalFactor/wafer-ts](https://github.com/originalFactor/wafer-ts)
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- DISCLAIMER -->
+## 免责声明
+
+请仅对自有或已获授权的系统使用 `wafer-ts`。它是尽力而为的反检测工具，不
+保证绕过任意 WAF。
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- ACKNOWLEDGMENTS -->
+## 致谢
+
+* [Python wafer](https://github.com/Averyy/wafer) —— 灵感来源、Apache-2.0
+  派生署名、ACW SC v2 算法说明与复制的测试夹具。
+* [impit](https://www.npmjs.com/package/impit)、
+  [node-wreq](https://www.npmjs.com/package/node-wreq) 与
+  [patchright](https://www.npmjs.com/package/patchright) —— 可选 transport
+  与浏览器后端。
+* [othneildrew/Best-README-Template](https://github.com/othneildrew/Best-README-Template)
+  —— README 结构。
+* [Img Shields](https://shields.io) —— README 徽章。
+
+<p align="right">(<a href="#readme-top">返回顶部</a>)</p>
+
+<!-- MARKDOWN LINKS & IMAGES -->
+[contributors-shield]: https://img.shields.io/github/contributors/originalFactor/wafer-ts.svg?style=for-the-badge
+[contributors-url]: https://github.com/originalFactor/wafer-ts/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/originalFactor/wafer-ts.svg?style=for-the-badge
+[forks-url]: https://github.com/originalFactor/wafer-ts/network/members
+[stars-shield]: https://img.shields.io/github/stars/originalFactor/wafer-ts.svg?style=for-the-badge
+[stars-url]: https://github.com/originalFactor/wafer-ts/stargazers
+[issues-shield]: https://img.shields.io/github/issues/originalFactor/wafer-ts.svg?style=for-the-badge
+[issues-url]: https://github.com/originalFactor/wafer-ts/issues
+[license-shield]: https://img.shields.io/github/license/originalFactor/wafer-ts.svg?style=for-the-badge
+[license-url]: https://github.com/originalFactor/wafer-ts/blob/main/LICENSE
+[node-shield]: https://img.shields.io/badge/Node.js-%3E%3D18-5FA04E.svg?style=for-the-badge&logo=nodedotjs&logoColor=white
+[node-url]: https://nodejs.org/
+[bun-shield]: https://img.shields.io/badge/Bun-runtime-000000.svg?style=for-the-badge&logo=bun&logoColor=white
+[bun-url]: https://bun.sh/
+[typescript-shield]: https://img.shields.io/badge/TypeScript-5.x-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white
+[typescript-url]: https://www.typescriptlang.org/
+[impit-shield]: https://img.shields.io/badge/impit-optional-6E56CF.svg?style=for-the-badge
+[impit-url]: https://www.npmjs.com/package/impit
+[node-wreq-shield]: https://img.shields.io/badge/node--wreq-optional-2E8B57.svg?style=for-the-badge
+[node-wreq-url]: https://www.npmjs.com/package/node-wreq
+[patchright-shield]: https://img.shields.io/badge/patchright-optional-2E8B57.svg?style=for-the-badge
+[patchright-url]: https://www.npmjs.com/package/patchright

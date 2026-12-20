@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Anti-detection HTTP client for Node and Bun with typed challenge detection, solvers, cookies and retry.",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/originalFactor/wafer-ts#readme",
+  "bugs": {
+    "url": "https://github.com/originalFactor/wafer-ts/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/originalFactor/wafer-ts.git"
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {
