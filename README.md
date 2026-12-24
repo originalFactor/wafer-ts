@@ -90,15 +90,16 @@ Here's why:
 * **Transport-agnostic fingerprinting.** Native TLS/HTTP fingerprints live
   behind a small `Transport` contract, so backends can be swapped without
   rewriting request logic.
-* **Challenge-aware pipeline.** Built-in ACW, Baxia and Cloudflare detectors
-  pair with a solver registry; cookies are installed and the original request
-  is replayed exactly once.
+* **Challenge-aware pipeline.** Built-in ACW, Aliyun WAF, Baxia and Cloudflare
+  detectors pair with a solver registry; cookies and solver replay overrides
+  are applied before the request is replayed exactly once.
 * **Boring where it matters.** Ordered, case-preserving headers, pragmatic
   RFC 6265 cookie semantics, capped body-prefix inspection and typed errors
   with stable codes.
 * **No required native dependencies.** Optional peers (`impit`, `node-wreq`,
-  `patchright`) are lazy-loaded and fail with typed, actionable errors, so the
-  package installs and imports anywhere Node `>=18` or Bun runs.
+  `happy-dom`, `patchright`) are lazy-loaded and fail with typed, actionable
+  errors, so the package installs and imports anywhere Node `>=18` or Bun
+  runs.
 * **Typed extensibility.** Custom detectors, solvers, transports and an
   optional browser solver plug in through public interfaces.
 
@@ -126,9 +127,10 @@ verifies Node 18, 20, 22 and 24.
 
 * Node.js `>=18` or Bun.
 * npm (the repository commits `package-lock.json` and CI uses `npm ci`).
-* Optional native peers — `impit` 0.14.x, `node-wreq` 4.x and `patchright` —
-  currently require Node `>=20`. On Node 18, inject a fetch implementation
-  with `createFetchTransport(fetch)` or provide a custom `Transport`.
+* Optional peers — `impit` 0.14.x, `node-wreq` 4.x and `patchright` — currently
+  require Node `>=20`. `happy-dom` enables the built-in Aliyun WAF captcha
+  solver. On Node 18, inject a fetch implementation with
+  `createFetchTransport(fetch)` or provide a custom `Transport`.
 
 ### Installation
 
@@ -141,6 +143,7 @@ optional peers:
 
 ```bash
 npm install wafer-ts node-wreq    # alternative native fingerprint transport
+npm install wafer-ts happy-dom    # Aliyun WAF captcha DOM solver
 npm install wafer-ts patchright   # optional browser solver
 npx patchright install chromium
 ```
@@ -244,8 +247,8 @@ const client = createClient({
 | `retryDelayMs` | `200` ms | Base delay; each normal retry waits `min(retryDelayMs * 2^retryIndex, 2000)` ms abortably. |
 | `solveChallenges` | `true` | When `false`, no response body is read for detection and no solver or replay runs; normal retries still work. |
 | `detectBytes` | `131072` | Maximum body bytes read from a response clone for detection. |
-| `detectors` | `[]` | Custom detectors run before built-ins (`acw`, `baxia`, `cloudflare`). The first non-null, non-empty challenge type wins. |
-| `solvers` | `[]` | Custom solvers registered after built-ins ACW, Baxia and Cloudflare, overriding matching challenge mappings. |
+| `detectors` | `[]` | Custom detectors run before built-ins (`acw`, `aliyun-waf`, `baxia`, `cloudflare`). The first non-null, non-empty challenge type wins. |
+| `solvers` | `[]` | Custom solvers registered after built-ins ACW, Aliyun WAF, Baxia and Cloudflare, overriding matching challenge mappings. |
 | `browserSolver` | lazy `patchright` | Custom `BrowserSolver`; `false` disables browser solving and makes Cloudflare fail with `ERR_BROWSER_REQUIRED`. |
 
 Invalid numeric options throw `RangeError`; invalid transports throw
@@ -319,18 +322,43 @@ between processes or persisted.
 
 ### Detection, solving and retry
 
-Built-in detector order is `acwDetector`, `baxiaDetector`,
-`cloudflareDetector`, after custom `detectors`. Detection uses the status,
-headers, URL, body prefix and `truncated` flag.
+Built-in detector order is `acwDetector`, `aliyunWafDetector`,
+`baxiaDetector`, `cloudflareDetector`, after custom `detectors`. Detection
+uses the status, headers, URL, body prefix and `truncated` flag.
 
 | Challenge | Detection | Built-in solver | Limits |
 | --- | --- | --- | --- |
 | `acw` | Executable inline JavaScript contains `acw_sc__v2` and a valid 40+ hex `var arg1` assignment; status-agnostic. | `acw-sc-v2`: pure-JS shuffle and XOR, returns `acw_sc__v2` cookie; one replay. | Prose/preformatted/data-block markers do not count. |
-| `baxia` | `RGV587` at status 200/403/429/503. At 200, TMD markers (`/_____tmd_____/punish`, `_____tmd_____`, `x5sec`) on Alibaba-family hosts, with `bxpunish: 1`, or with a structural punish load/navigation target. | `baxia-warm`: one raw GET to the origin homepage `/` so homepage cookies such as `acw_tc`/`cna` enter the jar, then the pipeline replays the original request. | Sliders, signatures and captcha are not implemented. When already on `/` or the homepage still fails/challenges, returns `requiresBrowser: true` (`ERR_BROWSER_REQUIRED`). Use a custom/browser solver for the remaining steps. |
+| `aliyun-waf` | Captcha pages containing `aliyun_waf_` markup and a `requestInfo` object with string `sceneId`, `token` and `traceid` fields; status-agnostic. Legacy ACW pages remain under `acw`. | `aliyun-waf`: pure-JS ACW cookie calculation, or a bounded `happy-dom` captcha environment that completes slider verification and returns WAF cookies plus replay query parameters (`u_atoken`, `u_asig`, `u_aref`, `alichlgref`) and decoded POST form data when present. | Captcha solving requires the optional `happy-dom` peer. Challenge HTML is capped at 2 MiB, WAF state keeps at most 128 origins with 64 cookies per origin and a 30-minute idle expiry, and at most two captcha solves run concurrently. |
+| `baxia` | `RGV587` at status 200/403/429/503. At 200, TMD markers (`/_____tmd_____/punish`, `_____tmd_____`, `x5sec`) on any host with `bxpunish: 1` or a structural punish load, navigation, component or config target. | `baxia-warm`: one raw GET to the origin homepage `/` so homepage cookies such as `acw_tc`/`cna` enter the jar, then the pipeline replays the original request. | Sliders, signatures and captcha are not implemented. When already on `/` or the homepage still fails/challenges, returns `requiresBrowser: true` (`ERR_BROWSER_REQUIRED`). Use a custom/browser solver for the remaining steps. |
 | `cloudflare` | `cf-mitigated` containing `challenge` at any status; or at 403/429/503 body markers (`just a moment`, `cf-chl`, `window._cf_chl_opt`, `_cf_chl_ctx`, exact element id `challenge-form`, Turnstile markers, `challenge-platform` not followed by `/scripts/jsd/`). | `cloudflare-browser`: optional browser solver (default lazy `patchright`) returns cookies, mainly `cf_clearance`; one replay. | Best-effort browser clearance; no interactive CAPTCHA clicking or persistent profile. The JS-detections `jsd` beacon alone, normal 200 pages with Turnstile widgets, and Error 1020/origin block pages do not match. |
 
 Other WAFs — Akamai, DataDome, Kasada, PerimeterX and others — are not built
 in. Add a `ChallengeDetector` and `Solver` (see below) when you need them.
+
+For direct fetch integration, `withWaf(input, init?, options?)` wraps a
+fetch-compatible function with the same detector and solver set (ACW, Aliyun
+WAF, Baxia, Cloudflare), a bounded per-origin WAF cookie state, challenge
+solving and replay. `createWafState()` creates an isolated state container;
+the default is a module-level state capped at 128 origins with 64 cookies per
+origin, dropping origins idle for over 30 minutes when full. Only WAF-related
+cookies (`acw_`, `ssxmod_`, `aliyungf_`, `_aliyunwaf_`, `cf_clearance`,
+`__cf_bm`, `__cfruid`, `_cfuvid`, `cf_chl_`, `x5sec`, `x5secdata`, `baxia`,
+`tmd`, `cna`) are stored there, so business cookies never enter the shared
+state. `wafCookieHeader(url, state?)` returns the cached WAF `Cookie` header
+for a URL so requests sent outside `withWaf` can attach the same cookies.
+
+`withWaf` options: `fetchImpl` (default `globalThis.fetch`), `state`, custom
+`detectors` (run before the built-ins), custom `solvers` (registered after the
+built-ins), `browserSolver` (default lazy `patchright`; `false` disables
+browser solving), `maxAttempts` (challenge rounds per request, default 3) and
+`detectBytes` (HTML bytes read for detection, default 2 MiB). Requests with a
+non-replayable body such as a stream pass through without solving.
+
+Lower-level helpers remain exported: `withAliyunWaf`, `createAliyunWafFetch`,
+`parseAliyunWafChallenge`, `solveAliyunWaf`, `createAliyunWafState`,
+`computeAcwCookie`, `createWafBrowserUserAgent`, `requestWafHttp` and
+`createWafFetch`.
 
 When a challenge is detected and solving is enabled:
 
@@ -340,10 +368,13 @@ When a challenge is detected and solving is enabled:
    that performs one raw transport call using the current client headers, jar
    and timeout, recording cookies without detection or retries).
 3. Solved cookies are applied in order (defaulting an empty cookie URL to
-   `ctx.url`), then the original method, URL and body are replayed **exactly
-   once** with headers rebuilt from defaults, original request headers and the
-   updated jar. The replay has a fresh timeout, no normal retries, and no
-   further solving or replay.
+   `ctx.url`). A solved result may also provide `replay.url` and `replay.body`
+   overrides; relative URLs resolve against the challenged URL and
+   `replay.body: null` clears the body. The original method and any omitted
+   replay fields are reused, then the request is replayed **exactly once** with
+   headers rebuilt for the replay URL from defaults, original request headers
+   and the updated jar. The replay has a fresh timeout, no normal retries, and
+   no further solving or replay.
 4. An `unsolved` result throws `ChallengeSolveError` with
    `ERR_BROWSER_REQUIRED` when `requiresBrowser` is true, otherwise
    `ERR_SOLVER_FAILED`. A missing solver throws `ERR_NO_SOLVER`. Solver-thrown
@@ -409,8 +440,8 @@ Registration rules:
   string result wins.
 - Solvers map every challenge listed in `challenges` to that solver; later
   registrations replace earlier mappings per challenge. Built-in solvers are
-  registered in order ACW, Baxia, Cloudflare, then `options.solvers`, so your
-  solver overrides only the challenges it lists.
+  registered in order ACW, Aliyun WAF, Baxia, Cloudflare, then
+  `options.solvers`, so your solver overrides only the challenges it lists.
 - `SolverRegistry` can also be used directly: `register(solver)` returns the
   registry, `get(challenge)` returns the current solver, and `list()` returns
   unique registered solvers in registration order. Empty `id` or empty
@@ -418,6 +449,8 @@ Registration rules:
 - To clear a challenge without setting cookies (for example after
   `context.request()` warmed cookies into the jar), return
   `{ status: "solved" }`.
+- To change the replay request, include
+  `replay: { url?: string, body?: ReplayableBody | null }` in a solved result.
 - To tell the caller that a browser is needed, return
   `{ status: "unsolved", requiresBrowser: true, reason: "..." }`; this becomes
   `ChallengeSolveError` with code `ERR_BROWSER_REQUIRED`.
@@ -530,7 +563,7 @@ const client = createClient({ transport: impit });
 | Class | Code | When |
 | --- | --- | --- |
 | `WaferError` | `ERR_WAFER` or supplied code | Base class; also `ERR_CLIENT_CLOSED`, `ERR_ABORTED`, `ERR_BACKEND_RESPONSE`, `ERR_BROWSER_SOLVE_FAILED`, `ERR_BROWSER_SOLVE_TIMEOUT`, `ERR_BROWSER_SOLVE_ABORTED`. |
-| `BackendUnavailableError` | `ERR_BACKEND_UNAVAILABLE` | Optional transport backend or global fetch is unavailable. |
+| `BackendUnavailableError` | `ERR_BACKEND_UNAVAILABLE` | Optional transport backend, `happy-dom` captcha backend or global fetch is unavailable. |
 | `BrowserSolverUnavailableError` | `ERR_BROWSER_SOLVER_UNAVAILABLE` | Optional `patchright` browser solver is unavailable. |
 | `WaferTimeoutError` | `ERR_TIMEOUT` | A transport operation exceeded `timeout` or the browser solve deadline expired. |
 | `ChallengeSolveError` | `ERR_NO_SOLVER` | No solver registered for a detected challenge. |
@@ -548,7 +581,7 @@ All `WaferError` instances expose `code: string` and optional `cause`.
 
 - [x] Full request pipeline: retries, challenge detection, solver registry,
   cookie jar and one-replay handling
-- [x] Built-in ACW and Baxia warm-up solvers
+- [x] Built-in ACW, Aliyun WAF captcha and Baxia warm-up solvers
 - [x] Optional `patchright` Cloudflare browser solver
 - [x] Custom detectors, solvers and transports through public contracts
 - [ ] Additional built-in WAF detectors/solvers (Akamai, DataDome, Kasada,
@@ -647,9 +680,10 @@ WAF.
 * [Python wafer](https://github.com/Averyy/wafer) — inspiration, Apache-2.0
   derivative attribution, ACW SC v2 algorithm notes and copied test fixtures.
 * [impit](https://www.npmjs.com/package/impit),
-  [node-wreq](https://www.npmjs.com/package/node-wreq) and
-  [patchright](https://www.npmjs.com/package/patchright) — optional transport
-  and browser backends.
+  [node-wreq](https://www.npmjs.com/package/node-wreq),
+  [happy-dom](https://www.npmjs.com/package/happy-dom) and
+  [patchright](https://www.npmjs.com/package/patchright) — optional transport,
+  DOM and browser backends.
 * [othneildrew/Best-README-Template](https://github.com/othneildrew/Best-README-Template)
   — README structure.
 * [Img Shields](https://shields.io) — README badges.

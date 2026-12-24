@@ -9,33 +9,14 @@ import type { ChallengeDetector, DetectionInput } from "../types";
 
 const PUNISH_PATH = "/_____tmd_____/punish";
 const TMD_MARK = "_____tmd_____";
-const TMD_HOSTS = [
-  "alibaba.com",
-  "aliexpress.com",
-  "aliexpress.us",
-  "taobao.com",
-  "tmall.com",
-  "1688.com",
-] as const;
 
 const NAVIGATION_PUNISH_RE =
   /(?:window\s*\.\s*)?location(?:\s*\.\s*(?:href|replace|assign))?\s*(?:=|\()\s*['"`][^'"`]*\/_____tmd_____\/punish/;
 const WINDOW_OPEN_PUNISH_RE =
   /(?:window\s*\.\s*)?open\s*\(\s*['"`][^'"`]*\/_____tmd_____\/punish/;
-
-/** Whether a URL hostname is one of the Alibaba-family TMD hosts. */
-function isTmdHost(url: string): boolean {
-  let hostname: string;
-  try {
-    hostname = new URL(url).hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  if (hostname.endsWith(".")) hostname = hostname.slice(0, -1);
-  return TMD_HOSTS.some(
-    (base) => hostname === base || hostname.endsWith(`.${base}`),
-  );
-}
+const TMD_ASSET_RE = /(?:^|\/)(?:sufei-punish|baxia-[^/]+)|\/sd\/punish\//i;
+const TMD_CONFIG_RE =
+  /["']?(?:FORMACTIOIN|FORMACTION)["']?\s*:\s*["'][^"']*\/_____tmd_____\/|["']?url["']?\s*:\s*["'][^"']*\/_____tmd_____\/punish/i;
 
 /** Whether a tag attribute target contains the punish path. */
 function containsPunish(value: string | undefined): boolean {
@@ -51,6 +32,9 @@ function hasStructuralPunishTarget(input: DetectionInput): boolean {
   }
 
   for (const tag of scanned.tags) {
+    if (tag.name === "punish-component") {
+      return true;
+    }
     if (tag.name === "meta") {
       const equiv = (tag.attrs.get("http-equiv") ?? "").trim().toLowerCase();
       if (equiv === "refresh" && containsPunish(tag.attrs.get("content"))) {
@@ -64,7 +48,8 @@ function hasStructuralPunishTarget(input: DetectionInput): boolean {
       if (!isJavaScriptType(tag.attrs.get("type"))) continue;
       if (
         containsPunish(tag.attrs.get("src")) ||
-        containsPunish(tag.attrs.get("data"))
+        containsPunish(tag.attrs.get("data")) ||
+        TMD_ASSET_RE.test(tag.attrs.get("src") ?? "")
       ) {
         return true;
       }
@@ -76,6 +61,7 @@ function hasStructuralPunishTarget(input: DetectionInput): boolean {
     if (!isJavaScriptType(script.attrs.get("type"))) continue;
     if (NAVIGATION_PUNISH_RE.test(script.code)) return true;
     if (WINDOW_OPEN_PUNISH_RE.test(script.code)) return true;
+    if (TMD_CONFIG_RE.test(script.code)) return true;
   }
 
   return false;
@@ -104,7 +90,7 @@ export const baxiaDetector: ChallengeDetector = {
     if (!hasMarker) return null;
 
     const bxpunish = input.headers.get("bxpunish")?.trim() === "1";
-    if (isTmdHost(input.url) || bxpunish) return "baxia";
+    if (bxpunish) return "baxia";
     return hasStructuralPunishTarget(input) ? "baxia" : null;
   },
 };

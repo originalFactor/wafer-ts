@@ -15,6 +15,6 @@ export default defineConfig({
       : { js: ".js", dts: ".d.ts" };
   },
   deps: {
-    neverBundle: ["impit", "node-wreq", "patchright"],
+    neverBundle: ["happy-dom", "impit", "node-wreq", "patchright"],
   },
 });

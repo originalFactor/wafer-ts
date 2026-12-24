@@ -39,7 +39,15 @@ const ARG1 = "0123456789abcdef0123456789abcdef01234567";
 const ACW_VALUE = "d2c7186598ab1a508a4f6064e4fa746323ab17c6";
 const ACW_PAGE = `<html><script>var arg1='${ARG1}'; acw_sc__v2();</script></html>`;
 const BAXIA_MARKER_BODY =
-  "<html><body><script>var u='/trade/search/_____tmd_____/punish?x5secdata=x'</script><p>_____tmd_____</p></body></html>";
+  "<html><body><script>location.href='/trade/search/_____tmd_____/punish?x5secdata=x'</script><p>_____tmd_____</p></body></html>";
+const ALIYUN_CAPTCHA_PAGE = [
+  "<!doctype html>",
+  '<meta name="aliyun_waf_aa" content="aa">',
+  '<meta name="aliyun_waf_bb" content="bb">',
+  '<script src="/waf/dynamic.js"></script>',
+  '<textarea id="aliyun_waf_fa9faf9f45">payload</textarea>',
+  '<textarea id="renderData">var requestInfo = {"sceneId":"scene","token":"waf-token","traceid":"trace","type":"POST"};</textarea>',
+].join("");
 
 describe("client pipeline", () => {
   it("detects ACW, solves, and replays once with challenge and solved cookies", async () => {
@@ -366,6 +374,101 @@ describe("client pipeline", () => {
     expect(inputs[0]?.url).toBe("https://cf.example/app");
     expect(inputs[0]?.challenge).toBe("cloudflare");
     expect(inputs[0]?.cookies.map((cookie) => cookie.name)).toContain("__cf_bm");
+  });
+
+  it("detects Aliyun WAF and applies solver replay URL, body, and cookie overrides", async () => {
+    const solver: Solver = {
+      id: "aliyun-test",
+      challenges: ["aliyun-waf"],
+      async solve(context) {
+        return {
+          status: "solved",
+          cookies: [
+            {
+              setCookie: "ssxmod_itna=solved; Path=/",
+              url: context.url,
+            },
+          ],
+          replay: {
+            url: "/api?u_atoken=waf-token&u_asig=certify-id",
+            body: "decoded=1",
+          },
+        };
+      },
+    };
+    const mock = createMockFetch((request, index) => {
+      if (index === 0) {
+        return makeResponse({
+          status: 200,
+          body: ALIYUN_CAPTCHA_PAGE,
+          setCookies: ["acw_tc=challenge; Path=/"],
+        });
+      }
+      expect(request.url).toBe(
+        "https://example.com/api?u_atoken=waf-token&u_asig=certify-id",
+      );
+      expect(request.method).toBe("POST");
+      expect(request.body).toBe("decoded=1");
+      const cookie = request.headers.get("cookie") ?? "";
+      expect(cookie).toContain("acw_tc=challenge");
+      expect(cookie).toContain("ssxmod_itna=solved");
+      return makeResponse({
+        status: 200,
+        body: "ok",
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const client = createClient({
+      transport: createFetchTransport(mock.fetch),
+      solvers: [solver],
+    });
+    const response = await client.post(
+      "https://example.com/api",
+      "original=1",
+      { headers: { "Content-Type": "text/plain" } },
+    );
+
+    expect(mock.requests).toHaveLength(2);
+    expect(await response.text()).toBe("ok");
+    expect(response.wafer).toEqual({
+      initialChallenge: "aliyun-waf",
+      challenge: null,
+      solver: "aliyun-test",
+      replayed: true,
+      retries: 0,
+    });
+  });
+
+  it("clears the replay body when a solver returns null", async () => {
+    const detector: ChallengeDetector = {
+      name: "custom",
+      detect() {
+        return "clear-body";
+      },
+    };
+    const solver: Solver = {
+      id: "clear-body-solver",
+      challenges: ["clear-body"],
+      async solve() {
+        return { status: "solved", replay: { body: null } };
+      },
+    };
+    const mock = createMockFetch((request, index) => {
+      if (index === 0) return makeResponse({ status: 403, body: "blocked" });
+      expect(request.body).toBeUndefined();
+      return makeResponse({ status: 200, body: "ok" });
+    });
+    const client = createClient({
+      transport: createFetchTransport(mock.fetch),
+      detectors: [detector],
+      solvers: [solver],
+    });
+    const response = await client.post(
+      "https://example.com/api",
+      "remove-me",
+    );
+    expect(response.status).toBe(200);
+    expect(mock.requests).toHaveLength(2);
   });
 
   it("runs custom detectors before built-ins and custom solvers after built-ins", async () => {

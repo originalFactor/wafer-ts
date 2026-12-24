@@ -15,6 +15,7 @@ import {
 import { CookieJar } from "./cookies";
 import { wrapResponse } from "./response";
 import { createAcwSolver } from "./solvers/acw";
+import { createAliyunWafSolver } from "./solvers/aliyun-waf";
 import { createBaxiaWarmSolver } from "./solvers/baxia-warm";
 import { createCloudflareSolver } from "./solvers/cloudflare";
 import { SolverRegistry } from "./solvers/registry";
@@ -322,6 +323,7 @@ export function createClient(options: ClientOptions = {}): WaferClient {
 
   const registry = new SolverRegistry();
   registry.register(createAcwSolver());
+  registry.register(createAliyunWafSolver());
   registry.register(createBaxiaWarmSolver());
   const browserSolver =
     options.browserSolver === false
@@ -506,11 +508,41 @@ export function createClient(options: ClientOptions = {}): WaferClient {
         jar.setCookie(cookie.setCookie, cookie.url || effectiveUrl);
       }
 
+      let replayUrl = requestUrl;
+      if (result.replay?.url !== undefined) {
+        try {
+          replayUrl = new URL(result.replay.url, effectiveUrl).toString();
+        } catch (error) {
+          const wrapped = wrapChallengedResponse(
+            challengedResponse,
+            effectiveUrl,
+            challenge,
+            solver.id,
+            retriesUsed,
+          );
+          throw new ChallengeSolveError(
+            `Solver "${solver.id}" returned an invalid replay URL`,
+            {
+              code: "ERR_SOLVER_FAILED",
+              challenge,
+              url: effectiveUrl,
+              solverId: solver.id,
+              requiresBrowser: false,
+              response: wrapped,
+              cause: error,
+            },
+          );
+        }
+      }
+      const replayBody =
+        result.replay !== undefined && "body" in result.replay
+          ? (result.replay.body ?? undefined)
+          : requestBody;
       const replayHeaders = buildRequestHeaders(
         defaultHeaders,
         requestHeaders,
         jar,
-        requestUrl,
+        replayUrl,
       );
       const replayResponse = await runWithTimeout(
         timeout,
@@ -518,20 +550,20 @@ export function createClient(options: ClientOptions = {}): WaferClient {
         (operationSignal) =>
           transport.fetch(
             createTransportRequest({
-              url: requestUrl,
+              url: replayUrl,
               method,
               headers: replayHeaders,
               signal: operationSignal,
-              ...(requestBody !== undefined ? { body: requestBody } : {}),
+              ...(replayBody !== undefined ? { body: replayBody } : {}),
               ...(redirect !== undefined ? { redirect } : {}),
             }),
           ),
       );
-      recordResponseCookies(replayResponse, requestUrl, jar);
-      const replayEffectiveUrl = replayResponse.url || requestUrl;
+      recordResponseCookies(replayResponse, replayUrl, jar);
+      const replayEffectiveUrl = replayResponse.url || replayUrl;
       let replayChallenge: ChallengeType | null = null;
       if (solveChallenges) {
-        const inspection = await inspectResponse(replayResponse, requestUrl, {
+        const inspection = await inspectResponse(replayResponse, replayUrl, {
           detectBytes,
           detectors,
           method,

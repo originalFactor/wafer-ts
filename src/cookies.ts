@@ -5,6 +5,9 @@ interface CookieRecord {
   readonly created: number;
 }
 
+const DEFAULT_MAX_COOKIES = 2048;
+const MAX_COOKIE_VALUE_LENGTH = 8192;
+
 /** Whether a hostname matches a cookie domain per RFC 6265 domain-match. */
 function domainMatches(hostname: string, domain: string): boolean {
   return hostname === domain || hostname.endsWith(`.${domain}`);
@@ -58,7 +61,15 @@ function parseMaxAge(raw: string): number | null {
 /** Dependency-free RFC 6265 cookie jar for wafer-ts. */
 export class CookieJar implements CookieReader {
   private readonly store = new Map<string, CookieRecord>();
+  private readonly maxCookies: number;
   private nextCreated = 0;
+
+  constructor(maxCookies = DEFAULT_MAX_COOKIES) {
+    if (!Number.isInteger(maxCookies) || maxCookies <= 0) {
+      throw new RangeError("maxCookies must be a positive integer");
+    }
+    this.maxCookies = maxCookies;
+  }
 
   /** Store a Set-Cookie header scoped to the given request URL. */
   setCookie(setCookieHeader: string, url: string | URL): void {
@@ -75,6 +86,7 @@ export class CookieJar implements CookieReader {
     const name = pairPart.slice(0, equals).trim();
     const value = pairPart.slice(equals + 1).trim();
     if (!name || /[\x00-\x20\x7f]/.test(name)) return;
+    if (value.length > MAX_COOKIE_VALUE_LENGTH) return;
 
     let domainAttr: string | null = null;
     let pathAttr: string | null = null;
@@ -159,6 +171,9 @@ export class CookieJar implements CookieReader {
     }
 
     const existing = this.store.get(key);
+    if (!existing && this.store.size >= this.maxCookies) {
+      this.evict();
+    }
     const created = existing ? existing.created : this.nextCreated++;
     const cookie: StoredCookie = {
       name,
@@ -171,6 +186,27 @@ export class CookieJar implements CookieReader {
       hostOnly,
     };
     this.store.set(key, { cookie, created });
+  }
+
+  private evict(): void {
+    const now = Date.now();
+    for (const [key, record] of this.store) {
+      if (record.cookie.expiresAt !== null && record.cookie.expiresAt <= now) {
+        this.store.delete(key);
+      }
+    }
+    while (this.store.size >= this.maxCookies) {
+      let oldestKey: string | undefined;
+      let oldestCreated = Number.POSITIVE_INFINITY;
+      for (const [key, record] of this.store) {
+        if (record.created < oldestCreated) {
+          oldestCreated = record.created;
+          oldestKey = key;
+        }
+      }
+      if (oldestKey === undefined) return;
+      this.store.delete(oldestKey);
+    }
   }
 
   /** Build a Cookie header value for matching non-expired cookies. */

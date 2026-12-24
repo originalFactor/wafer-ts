@@ -1,5 +1,6 @@
 import { emptyPrefix, readBodyPrefix } from "./body";
 import { acwDetector } from "./detectors/acw";
+import { aliyunWafDetector } from "./detectors/aliyun-waf";
 import { baxiaDetector } from "./detectors/baxia";
 import { cloudflareDetector } from "./detectors/cloudflare";
 import type {
@@ -16,6 +17,7 @@ export const DEFAULT_DETECT_BYTES = 131_072;
 /** Built-in detectors in detection priority order. */
 export const builtinDetectors: readonly ChallengeDetector[] = [
   acwDetector,
+  aliyunWafDetector,
   baxiaDetector,
   cloudflareDetector,
 ];

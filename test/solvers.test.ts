@@ -4,6 +4,7 @@ import {
   CookieJar,
   SolverRegistry,
   createAcwSolver,
+  createAliyunWafSolver,
   createBaxiaWarmSolver,
   createCloudflareSolver,
   type BrowserSolveInput,
@@ -113,6 +114,25 @@ describe("built-in solvers", () => {
     expect(unsolved).toEqual({
       status: "unsolved",
       reason: "Could not extract arg1 from the ACW challenge",
+    });
+  });
+
+  it("Aliyun WAF solver handles legacy ACW challenges without a DOM", async () => {
+    const solver = createAliyunWafSolver();
+    expect(solver.id).toBe("aliyun-waf");
+    expect(solver.challenges).toEqual(["aliyun-waf"]);
+
+    const solved = await solver.solve(
+      makeContext({ challenge: "aliyun-waf" }),
+    );
+    expect(solved).toEqual({
+      status: "solved",
+      cookies: [
+        {
+          setCookie: `acw_sc__v2=${EXPECTED}; Path=/`,
+          url: "https://example.com/",
+        },
+      ],
     });
   });
 

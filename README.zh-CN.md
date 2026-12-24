@@ -87,13 +87,14 @@ solver 注册表、RFC 6265 cookie jar、重试，以及只重放一次的请求
 为什么选择 `wafer-ts`：
 * **指纹与流水线解耦。** 原生 TLS/HTTP 指纹封装在精简的 `Transport` 契约后，
   切换后端无需重写请求逻辑。
-* **感知 challenge 的流水线。** 内置 ACW、Baxia 与 Cloudflare detector，
-  配合 solver 注册表；写入 cookie 后对原始请求恰好重放一次。
+* **感知 challenge 的流水线。** 内置 ACW、Aliyun WAF、Baxia 与 Cloudflare
+  detector，配合 solver 注册表；写入 cookie 并应用 solver 的重放覆盖后，
+  对请求恰好重放一次。
 * **关键细节可靠。** 有序且保留大小写的 header、务实的 RFC 6265 cookie
   语义、有上限的 body 前缀检测，以及带稳定 code 的类型化错误。
-* **无必需本地依赖。** 可选依赖（`impit`、`node-wreq`、`patchright`）按需
-  懒加载，缺包时抛出带类型且可操作的错误，因此在 Node `>=18` 或 Bun 上
-  均可安装和导入。
+* **无必需本地依赖。** 可选依赖（`impit`、`node-wreq`、`happy-dom`、
+  `patchright`）按需懒加载，缺包时抛出带类型且可操作的错误，因此在
+  Node `>=18` 或 Bun 上均可安装和导入。
 * **类型化扩展能力。** 自定义 detector、solver、transport 与可选浏览器
   solver 通过公开接口接入。
 
@@ -121,8 +122,8 @@ solver 注册表、RFC 6265 cookie jar、重试，以及只重放一次的请求
 * Node.js `>=18` 或 Bun。
 * npm（仓库提交了 `package-lock.json`，CI 使用 `npm ci`）。
 * 可选本地依赖 —— `impit` 0.14.x、`node-wreq` 4.x 与 `patchright` 目前要求
-  Node `>=20`。在 Node 18 上请通过 `createFetchTransport(fetch)` 注入 fetch，
-  或提供自定义 `Transport`。
+  Node `>=20`；`happy-dom` 用于内置 Aliyun WAF 验证码 solver。在 Node 18 上
+  请通过 `createFetchTransport(fetch)` 注入 fetch，或提供自定义 `Transport`。
 
 ### 安装
 
@@ -134,6 +135,7 @@ npm install wafer-ts impit
 
 ```bash
 npm install wafer-ts node-wreq    # 另一套原生指纹 transport
+npm install wafer-ts happy-dom    # Aliyun WAF 验证码 DOM solver
 npm install wafer-ts patchright   # 可选浏览器 solver
 npx patchright install chromium
 ```
@@ -236,8 +238,8 @@ const client = createClient({
 | `retryDelayMs` | `200` ms | 退避基数；每次普通重试等待 `min(retryDelayMs * 2^retryIndex, 2000)` ms，可被中止。 |
 | `solveChallenges` | `true` | 为 `false` 时不读取响应体做检测，也不运行 solver 或重放；普通重试仍有效。 |
 | `detectBytes` | `131072` | 从响应 clone 读取用于检测的最大字节数。 |
-| `detectors` | `[]` | 自定义 detector 在内置 detector（`acw`、`baxia`、`cloudflare`）之前运行；首个非 null、非空 challenge 生效。 |
-| `solvers` | `[]` | 自定义 solver 在内置 ACW、Baxia、Cloudflare solver 之后注册，按 challenge 覆盖映射。 |
+| `detectors` | `[]` | 自定义 detector 在内置 detector（`acw`、`aliyun-waf`、`baxia`、`cloudflare`）之前运行；首个非 null、非空 challenge 生效。 |
+| `solvers` | `[]` | 自定义 solver 在内置 ACW、Aliyun WAF、Baxia、Cloudflare solver 之后注册，按 challenge 覆盖映射。 |
 | `browserSolver` | 懒加载 `patchright` | 自定义 `BrowserSolver`；`false` 禁用浏览器求解，Cloudflare 将以 `ERR_BROWSER_REQUIRED` 失败。 |
 
 非法数值选项抛 `RangeError`；非法 transport 抛 `TypeError`；solver
@@ -303,18 +305,41 @@ transport 自行处理，因此 jar 只能看到最终/返回响应上的 `Set-C
 
 ### 检测、求解与重试
 
-内置 detector 顺序为 `acwDetector`、`baxiaDetector`、`cloudflareDetector`，
-排在自定义 `detectors` 之后。检测输入包含状态码、headers、URL、body 前缀
-与 `truncated` 标记。
+内置 detector 顺序为 `acwDetector`、`aliyunWafDetector`、`baxiaDetector`、
+`cloudflareDetector`，排在自定义 `detectors` 之后。检测输入包含状态码、
+headers、URL、body 前缀与 `truncated` 标记。
 
 | Challenge | 检测 | 内置 solver | 限制 |
 | --- | --- | --- | --- |
 | `acw` | 可执行内联 JavaScript 同时包含 `acw_sc__v2` 与合法的 40+ 位十六进制 `var arg1` 赋值；不限制状态码。 | `acw-sc-v2`：纯 JS shuffle + XOR，返回 `acw_sc__v2` cookie；重放一次。 | 正文、`pre` 或数据块中的引用不算。 |
-| `baxia` | 状态 200/403/429/503 且包含 `RGV587`；或状态 200 且包含 TMD 标记（`/_____tmd_____/punish`、`_____tmd_____`、`x5sec`），并命中阿里系域名、`bxpunish: 1`，或具备结构性 punish 加载/导航目标。 | `baxia-warm`：向站点根路径 `/` 发一次原始 GET，让 `acw_tc`/`cna` 等首页 cookie 进入 jar，然后流水线重放原始请求。 | 未实现滑块、签名与验证码。已在 `/` 上或首页仍失败/被挑战时返回 `requiresBrowser: true`（`ERR_BROWSER_REQUIRED`），需自定义或浏览器 solver 处理后续步骤。 |
+| `aliyun-waf` | 包含 `aliyun_waf_` 标记及 `requestInfo` 对象（含字符串 `sceneId`、`token`、`traceid` 字段）的验证码页面；不限制状态码。传统 ACW 页面仍由 `acw` 检测。 | `aliyun-waf`：纯 JS 计算 ACW cookie；验证码则使用有上限的 `happy-dom` 环境完成滑块验证，返回 WAF cookie、重放查询参数（`u_atoken`、`u_asig`、`u_aref`、`alichlgref`），并在存在时解码 POST 表单数据。 | 验证码求解需要可选依赖 `happy-dom`。挑战 HTML 上限 2 MiB，WAF 状态最多保留 128 个 origin、每个 origin 64 个 cookie，空闲 30 分钟过期，最多同时运行两个验证码求解。 |
+| `baxia` | 状态 200/403/429/503 且包含 `RGV587`；或状态 200 且在任意站点上包含 TMD 标记（`/_____tmd_____/punish`、`_____tmd_____`、`x5sec`），并带有 `bxpunish: 1` 或结构性 punish 加载、导航、组件或配置目标。 | `baxia-warm`：向站点根路径 `/` 发一次原始 GET，让 `acw_tc`/`cna` 等首页 cookie 进入 jar，然后流水线重放原始请求。 | 未实现滑块、签名与验证码。已在 `/` 上或首页仍失败/被挑战时返回 `requiresBrowser: true`（`ERR_BROWSER_REQUIRED`），需自定义或浏览器 solver 处理后续步骤。 |
 | `cloudflare` | 任意状态 `cf-mitigated` 含 `challenge`；或 403/429/503 且包含 `just a moment`、`cf-chl`、`window._cf_chl_opt`、`_cf_chl_ctx`、id 恰为 `challenge-form` 的元素、Turnstile 标记，或后面不紧跟 `/scripts/jsd/` 的 `challenge-platform`。 | `cloudflare-browser`：可选浏览器 solver（默认懒加载 `patchright`）返回 cookie（主要是 `cf_clearance`）；重放一次。 | 尽力而为的浏览器通过；不点击交互式验证码，不使用持久 profile。仅含 JSD 遥测 beacon、普通 200 页面上的 Turnstile、Error 1020/origin 拦截页不会误判。 |
 
 Akamai、DataDome、Kasada、PerimeterX 等其他 WAF 未内置；需要时通过自定义
 `ChallengeDetector` 与 `Solver` 扩展（见下文）。
+
+直接集成 fetch 时，`withWaf(input, init?, options?)` 为兼容 fetch 的函数提供
+与客户端相同的 detector 与 solver（ACW、Aliyun WAF、Baxia、Cloudflare）、
+有界且按 origin 隔离的 WAF cookie 状态、求解与重放流程。`createWafState()`
+用于创建独立状态容器；默认使用模块级状态，最多保留 128 个 origin，每个
+origin 最多 64 个 cookie，容量已满时先移除空闲超过 30 分钟的 origin。该状态
+只保存 WAF 相关 cookie（`acw_`、`ssxmod_`、`aliyungf_`、`_aliyunwaf_`、
+`cf_clearance`、`__cf_bm`、`__cfruid`、`_cfuvid`、`cf_chl_`、`x5sec`、
+`x5secdata`、`baxia`、`tmd`、`cna`），业务 cookie 不会进入共享状态。
+`wafCookieHeader(url, state?)` 返回某个 URL 在状态中已缓存的 WAF `Cookie`
+请求头，便于为不经过 `withWaf` 的请求附加 cookie。
+
+`withWaf` 选项包括：`fetchImpl`（默认 `globalThis.fetch`）、`state`、自定义
+`detectors`（先于内置 detector 运行）、自定义 `solvers`（在内置 solver 之后
+注册）、`browserSolver`（默认懒加载 `patchright`；`false` 禁用浏览器求解）、
+`maxAttempts`（每个请求的挑战轮数，默认 3）与 `detectBytes`（检测时读取的
+HTML 字节数，默认 2 MiB）。请求体无法重放（例如流）时直接透传，不进行求解。
+
+同时仍导出底层辅助函数：`withAliyunWaf`、`createAliyunWafFetch`、
+`parseAliyunWafChallenge`、`solveAliyunWaf`、`createAliyunWafState`、
+`computeAcwCookie`、`createWafBrowserUserAgent`、`requestWafHttp` 与
+`createWafFetch`。
 
 检测到 challenge 且启用求解时：
 
@@ -323,10 +348,12 @@ Akamai、DataDome、Kasada、PerimeterX 等其他 WAF 未内置；需要时通�
    `response: DetectionInput`、`cookies`、`signal`，以及 `request()` 辅助
    方法：用当前客户端 headers、jar 与 timeout 发一次原始 transport 请求，
    记录 cookie，但不检测、不重试）。
-3. 求解返回的 cookie 按顺序写入（`CookieToSet.url` 为空时使用 `ctx.url`），
-   然后用默认 headers、原始请求 headers 与更新后的 jar 重建 headers，
-   对原始 method、URL、body **恰好重放一次**。重放使用新的超时，不做普通
-   重试，也不再求解或重放。
+3. 求解返回的 cookie 按顺序写入（`CookieToSet.url` 为空时使用 `ctx.url`）。
+   求解结果还可以通过 `replay.url` 与 `replay.body` 覆盖重放目标；相对 URL
+   按被挑战 URL 解析，`replay.body: null` 会清除 body。原始 method 与未覆盖
+   的字段继续沿用，然后针对重放 URL 用默认 headers、原始请求 headers 与
+   更新后的 jar 重建 headers，并**恰好重放一次**。重放使用新的超时，不做
+   普通重试，也不再求解或重放。
 4. `unsolved` 会抛 `ChallengeSolveError`：`requiresBrowser` 为 true 时 code
    为 `ERR_BROWSER_REQUIRED`，否则为 `ERR_SOLVER_FAILED`。没有 solver 时抛
    `ERR_NO_SOLVER`。solver 抛出的 `WaferError` 子类（例如
@@ -389,13 +416,16 @@ const client = createClient({
 - `detectors` 按数组顺序先于内置 detector 运行；返回 `null`、`""` 或其他
   假值不会中止检测，首个非空字符串结果生效。
 - solver 的 `challenges` 中每个 challenge 都映射到该 solver；后注册的映射
-  按 challenge 覆盖之前的。内置 solver 按 ACW、Baxia、Cloudflare 顺序注册，
-  随后注册 `options.solvers`，所以你的 solver 只覆盖其列出的 challenge。
+  按 challenge 覆盖之前的。内置 solver 按 ACW、Aliyun WAF、Baxia、
+  Cloudflare 顺序注册，随后注册 `options.solvers`，所以你的 solver 只覆盖
+  其列出的 challenge。
 - 也可直接使用 `SolverRegistry`：`register(solver)` 返回注册表，
   `get(challenge)` 返回当前 solver，`list()` 按注册顺序返回去重后的
   solver。`id` 为空或 `challenges` 为空会抛 `TypeError`。
 - 若只想让 challenge 通过而不额外写 cookie（例如已通过
   `context.request()` 预热 jar），返回 `{ status: "solved" }`。
+- 若要改变重放请求，在 solved 结果中加入
+  `replay: { url?: string, body?: ReplayableBody | null }`。
 - 若需要浏览器，返回
   `{ status: "unsolved", requiresBrowser: true, reason: "..." }`，流水线会
   转为 code 为 `ERR_BROWSER_REQUIRED` 的 `ChallengeSolveError`。
@@ -503,7 +533,7 @@ const client = createClient({ transport: impit });
 | 类 | Code | 场景 |
 | --- | --- | --- |
 | `WaferError` | `ERR_WAFER` 或传入 code | 基类；也用于 `ERR_CLIENT_CLOSED`、`ERR_ABORTED`、`ERR_BACKEND_RESPONSE`、`ERR_BROWSER_SOLVE_FAILED`、`ERR_BROWSER_SOLVE_TIMEOUT`、`ERR_BROWSER_SOLVE_ABORTED`。 |
-| `BackendUnavailableError` | `ERR_BACKEND_UNAVAILABLE` | 可选 transport 后端或全局 fetch 不可用。 |
+| `BackendUnavailableError` | `ERR_BACKEND_UNAVAILABLE` | 可选 transport 后端、`happy-dom` 验证码后端或全局 fetch 不可用。 |
 | `BrowserSolverUnavailableError` | `ERR_BROWSER_SOLVER_UNAVAILABLE` | 可选 `patchright` 浏览器 solver 不可用。 |
 | `WaferTimeoutError` | `ERR_TIMEOUT` | transport 操作超过 `timeout` 或浏览器求解超时。 |
 | `ChallengeSolveError` | `ERR_NO_SOLVER` | 检测到 challenge 但没有注册 solver。 |
@@ -521,7 +551,7 @@ const client = createClient({ transport: impit });
 
 - [x] 完整请求流水线：重试、挑战检测、solver 注册表、cookie jar 与只重放
   一次的处理
-- [x] 内置 ACW 与 Baxia 预热 solver
+- [x] 内置 ACW、Aliyun WAF 验证码与 Baxia 预热 solver
 - [x] 可选 `patchright` Cloudflare 浏览器 solver
 - [x] 通过公开契约扩展自定义 detector、solver 与 transport
 - [ ] 更多内置 WAF detector/solver（Akamai、DataDome、Kasada、PerimeterX）
@@ -610,9 +640,10 @@ originalFactor - [github.com/originalFactor](https://github.com/originalFactor)
 * [Python wafer](https://github.com/Averyy/wafer) —— 灵感来源、Apache-2.0
   派生署名、ACW SC v2 算法说明与复制的测试夹具。
 * [impit](https://www.npmjs.com/package/impit)、
-  [node-wreq](https://www.npmjs.com/package/node-wreq) 与
-  [patchright](https://www.npmjs.com/package/patchright) —— 可选 transport
-  与浏览器后端。
+  [node-wreq](https://www.npmjs.com/package/node-wreq)、
+  [happy-dom](https://www.npmjs.com/package/happy-dom) 与
+  [patchright](https://www.npmjs.com/package/patchright) —— 可选 transport、
+  DOM 与浏览器后端。
 * [othneildrew/Best-README-Template](https://github.com/othneildrew/Best-README-Template)
   —— README 结构。
 * [Img Shields](https://shields.io) —— README 徽章。

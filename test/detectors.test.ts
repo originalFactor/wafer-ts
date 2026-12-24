@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aliyunWafDetector,
   baxiaDetector,
   builtinDetectors,
   cloudflareDetector,
@@ -38,6 +39,47 @@ const ALIBABA_URL =
   "https://www.alibaba.com/trade/search?SearchText=phone+case";
 const MARKER = "<p>_____tmd_____ /_____tmd_____/punish x5sec</p>";
 
+describe("Aliyun WAF detector", () => {
+  const challenge = [
+    "<!doctype html>",
+    '<meta name="aliyun_waf_aa" content="aa">',
+    '<script src="/waf/dynamic.js"></script>',
+    '<textarea id="renderData">var requestInfo = {"sceneId":"s","token":"t","traceid":"x"};</textarea>',
+  ].join("");
+
+  it("detects captcha challenge pages on any host", () => {
+    for (const url of [
+      "https://www.example.com/",
+      "https://agentrouter.org/api/user/self",
+    ]) {
+      expect(
+        aliyunWafDetector.detect(
+          detectionInput({ url, status: 200, body: challenge }),
+        ),
+      ).toBe("aliyun-waf");
+      expect(
+        detectChallenge(
+          detectionInput({ url, status: 403, body: challenge }),
+        ),
+      ).toBe("aliyun-waf");
+    }
+  });
+
+  it("ignores ordinary HTML and incomplete requestInfo payloads", () => {
+    for (const body of [
+      "<html><body>hello</body></html>",
+      '<html><p>aliyun_waf_aa requestInfo</p></html>',
+      '<html>var requestInfo = {"sceneId":"x"};</html>',
+    ]) {
+      expect(
+        detectChallenge(
+          detectionInput({ status: 200, body }),
+        ),
+      ).toBeNull();
+    }
+  });
+});
+
 describe("Baxia detector", () => {
   const alibabaBody = readFixture(
     "alibaba_tmd_search_punishment_2026-12-02.html",
@@ -57,13 +99,13 @@ describe("Baxia detector", () => {
     expect(detectChallenge(input)).toBe("baxia");
   });
 
-  it("requires the bxpunish header for the real fixture off the host list", () => {
+  it("detects the real fixture on any host and accepts bxpunish as a marker", () => {
     const withoutHeader = detectionInput({
       url: OFF_HOST,
       status: 200,
       body: alibabaBody,
     });
-    expect(detectChallenge(withoutHeader)).toBeNull();
+    expect(detectChallenge(withoutHeader)).toBe("baxia");
 
     const withHeader = detectionInput({
       url: OFF_HOST,
@@ -73,13 +115,25 @@ describe("Baxia detector", () => {
     });
     expect(detectChallenge(withHeader)).toBe("baxia");
 
+    expect(detectChallenge(withHeader)).toBe("baxia");
+
+    expect(
+      detectChallenge(
+        detectionInput({
+          url: OFF_HOST,
+          status: 200,
+          body: MARKER,
+          headers: { bxpunish: "1" },
+        }),
+      ),
+    ).toBe("baxia");
     for (const value of ["0", ""]) {
       expect(
         detectChallenge(
           detectionInput({
             url: OFF_HOST,
             status: 200,
-            body: alibabaBody,
+            body: MARKER,
             headers: { bxpunish: value },
           }),
         ),
@@ -90,7 +144,7 @@ describe("Baxia detector", () => {
         detectionInput({
           url: OFF_HOST,
           status: 403,
-          body: alibabaBody,
+          body: MARKER,
           headers: { bxpunish: "1" },
         }),
       ),
@@ -133,25 +187,23 @@ describe("Baxia detector", () => {
     }
   });
 
-  it("matches TMD markers on Alibaba-family hosts and subdomains", () => {
-    const hosts = [
-      "https://alibaba.com/",
+  it("matches structural TMD payloads on any host without a host whitelist", () => {
+    const structural = `<html><head><script src="/sd/punish/0.0.1/qrcode.min.js"></script></head><body><punish-component></punish-component>${MARKER}</body></html>`;
+    for (const url of [
+      "https://www.example.com/",
+      "https://notalibaba.com/",
       "https://www.alibaba.com/",
-      "https://m.aliexpress.com/",
-      "https://www.aliexpress.us/",
-      "https://item.taobao.com/",
-      "https://detail.tmall.com/",
-      "https://www.1688.com/",
-    ];
-    for (const url of hosts) {
+      "https://example.com/?next=alibaba.com",
+    ]) {
       expect(
-        detectChallenge(detectionInput({ url, status: 200, body: MARKER })),
+        detectChallenge(
+          detectionInput({ url, status: 200, body: structural }),
+        ),
       ).toBe("baxia");
     }
     for (const url of [
-      "https://notalibaba.com/",
-      "https://alibaba.com.evil.test/",
-      "https://example.com/?next=alibaba.com",
+      "https://www.example.com/",
+      "https://www.alibaba.com/",
     ]) {
       expect(
         detectChallenge(detectionInput({ url, status: 200, body: MARKER })),

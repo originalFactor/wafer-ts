@@ -1,7 +1,11 @@
 import type { CookieJar } from "./cookies";
 
 /** Built-in challenge types recognized by wafer-ts. */
-export type BuiltinChallengeType = "acw" | "baxia" | "cloudflare";
+export type BuiltinChallengeType =
+  | "acw"
+  | "aliyun-waf"
+  | "baxia"
+  | "cloudflare";
 
 /** Challenge identifier: a built-in type or a custom string. */
 export type ChallengeType = BuiltinChallengeType | (string & {});
@@ -209,6 +213,14 @@ export interface SolverContext {
   request(url: string | URL, init?: WaferRequestInit): Promise<WaferResponse>;
 }
 
+/** Replay overrides returned by a solver after clearing a challenge. */
+export interface SolverReplay {
+  /** Replacement URL for the replay request; relative URLs resolve against the challenge URL. */
+  readonly url?: string;
+  /** Replacement body for the replay request; null clears the body. */
+  readonly body?: ReplayableBody | null;
+}
+
 /** Outcome returned by a solver. */
 export type SolverResult =
   | {
@@ -216,6 +228,8 @@ export type SolverResult =
       status: "solved";
       /** Cookies to install before replaying the original request. */
       cookies?: readonly CookieToSet[];
+      /** Optional URL or body overrides for the replay request. */
+      replay?: SolverReplay;
     }
   | {
       /** Solver could not clear the challenge. */
