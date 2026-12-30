@@ -59,20 +59,20 @@ reference/wafer/       read-only upstream Python wafer checkout (gitignored)
 
 ## Development Commands
 
-Run from the repository root (Node `>=18`; npm with committed `package-lock.json`):
+Run from the repository root (Node 22 for development; pnpm version pinned in `package.json`, with committed `pnpm-lock.yaml`):
 
 ```bash
-npm install                    # install dev tooling and optional peers when present
-npm run typecheck              # tsc --noEmit
-npm test                       # vitest run
-npm run test:watch             # vitest watch mode
-npm run build                  # tsdown -> dist/index.js, index.cjs, .d.ts, .d.cts
-npm run example:quickstart     # node examples/quickstart.mjs
+pnpm install --frozen-lockfile # install dev tooling and optional peers when present
+pnpm run typecheck             # tsc --noEmit
+pnpm test                      # vitest run
+pnpm run test:watch            # vitest watch mode
+pnpm run build                 # tsdown -> dist/index.js, index.cjs, .d.ts, .d.cts
+pnpm run example:quickstart    # node examples/quickstart.mjs
 bun examples/quickstart.mjs    # Bun smoke
-npm pack --dry-run             # verify published file set
+pnpm pack --dry-run            # verify published file set
 ```
 
-The quickstart prints exactly `solved 200 true 2`. CI runs on `ubuntu-latest` with Node `18.x`, `20.x`, `22.x`, and `24.x`: `npm ci`, typecheck, test, build, quickstart, and `npm pack --dry-run`.
+The quickstart prints exactly `solved 200 true 2`. CI runs on `ubuntu-latest` with Node `22.x`: `pnpm install --frozen-lockfile`, typecheck, test, build, quickstart, and `pnpm pack --dry-run`. Tag releases repeat install, typecheck, test, build, and pack checks on Node `24.x`, then use `pnpm publish --provenance --access public --no-git-checks`. Both jobs set up the pinned pnpm version before configuring the pnpm cache.
 
 ## Code Conventions & Common Patterns
 
@@ -91,7 +91,7 @@ The quickstart prints exactly `solved 200 true 2`. CI runs on `ubuntu-latest` wi
 
 | Path | Purpose / contribution |
 | --- | --- |
-| `package.json`, `package-lock.json`, `tsdown.config.ts`, `tsconfig.json`, `vitest.config.ts` | Package metadata, optional peer declarations, build/type/test configuration; single tsdown entry `src/index.ts`; Vitest node environment. |
+| `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsdown.config.ts`, `tsconfig.json`, `vitest.config.ts` | Package metadata, optional peer declarations, pnpm settings, build/type/test configuration; single tsdown entry `src/index.ts`; Vitest node environment. |
 | `src/index.ts`, `src/types.ts`, `src/errors.ts` | Public exports, shared contract types, and error hierarchy/codes. |
 | `src/client.ts` | Options validation, jar mode, detector/solver wiring, timeout/retry loop, one-replay pipeline, `close()`. |
 | `src/cookies.ts`, `src/headers.ts`, `src/body.ts`, `src/response.ts` | Cookie jar behavior, ordered header operations, capped prefixes, response wrapping/metadata. |
@@ -100,11 +100,11 @@ The quickstart prints exactly `solved 200 true 2`. CI runs on `ubuntu-latest` wi
 | `src/transport/*`, `src/browser/patchright.ts` | Lazy optional peer loading, transport normalization, browser solver lifecycle and polling. |
 | `test/helpers.ts`, `test/*.test.ts`, `test/fixtures/*` | Mock fetch/transport helpers, deterministic tests, copied/synthetic fixture provenance. |
 | `README.md`, `README.zh-CN.md`, `NOTICE`, `LICENSE` | Packed public docs, mirrored English/Chinese contract, Apache-2.0 attribution, and usage disclaimer. |
-| `.github/workflows/ci.yml` | Node 18/20/22/24 CI checks and pack verification. |
+| `.github/workflows/ci.yml` | Node 22 CI checks and pack verification; Node 24 tag publishing. |
 
 ## Runtime/Tooling Preferences
 
-- **Package manager:** npm with `package-lock.json`; use `npm ci` in CI and commit lockfile changes when dependencies change.
+- **Package manager:** pnpm version pinned in `package.json`, with `pnpm-lock.yaml`; use `pnpm install --frozen-lockfile` in CI and commit lockfile changes when dependencies change.
 - **Build:** tsdown builds ESM `.js`, CJS `.cjs`, and declarations `.d.ts`/`.d.cts` targeting Node 18. Public types must stay exportable from `src/index.ts`; generated declarations should contain no `any`.
 - **Runtime support:** core Node `>=18` and Bun. Optional peers (`impit`, `node-wreq`, `patchright`) generally require Node `>=20`; `happy-dom` enables Aliyun WAF captcha solving. Node 18 users inject fetch via `createFetchTransport(fetch)` or a custom `Transport`. Do not add peers to `devDependencies` or turn them into required dependencies.
 - **Reference checkout:** `reference/wafer/` is read-only inspiration/attribution material. Never commit or ship it; keep derivative attribution comments in source and entries in `NOTICE` / `test/fixtures/README.md`.
@@ -115,5 +115,5 @@ The quickstart prints exactly `solved 200 true 2`. CI runs on `ubuntu-latest` wi
 - Use `test/helpers.ts` (`createMockFetch`, `makeResponse`, `captureError`, `readFixture`, `fakeWaferResponse`) to record requests and assert ordered headers, cookies, replays, and error metadata. Use `vi.useFakeTimers()` with `vi.useRealTimers()` cleanup for cookie expiry tests.
 - Optional-peer missing-dependency tests are guarded with `require.resolve` / `skipIf(installed)` or early returns so the suite passes both with and without optional peers installed. Preserve both paths when changing lazy loading.
 - Fixture provenance is mandatory: five copied fixtures came from Python wafer's `tests/fixtures/`; `acw-challenge.html`, `cloudflare-challenge.html`, and `baxia-rgv587.html` are synthetic. Record any new fixture's provenance in `test/fixtures/README.md` and update `NOTICE` if attribution changes.
-- Before finishing a change, run `npm run typecheck`, `npm test`, `npm run build`, `npm run example:quickstart`, and `npm pack --dry-run` (plus Bun quickstart when available). Check tarball contents: only `package.json`, `dist/*`, both READMEs, `LICENSE`, and `NOTICE` should ship.
+- Before finishing a change, run `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run example:quickstart`, and `pnpm pack --dry-run` (plus Bun quickstart when available). Check tarball contents: only `package.json`, `dist/*`, both READMEs, `LICENSE`, and `NOTICE` should ship.
 - Documentation and examples are contracts: update both `README.md` and `README.zh-CN.md` in parallel when public API/behavior changes. Keep their quickstart code block identical to `examples/quickstart.mjs` and preserve the exact output `solved 200 true 2`. Documented limitations (unsupported WAFs, no interactive CAPTCHA clicking, no persistent browser profile) must remain accurate.

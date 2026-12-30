@@ -116,7 +116,7 @@ Here's why:
 
 Core runtime has no required dependencies. `tsdown` builds ESM, CJS and
 declarations; Vitest runs the deterministic offline suite; GitHub Actions
-verifies Node 18, 20, 22 and 24.
+checks run on Node 22, with tag releases built and published on Node 24.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -126,7 +126,9 @@ verifies Node 18, 20, 22 and 24.
 ### Prerequisites
 
 * Node.js `>=18` or Bun.
-* npm (the repository commits `package-lock.json` and CI uses `npm ci`).
+* For repository development, use Node 22 and the pnpm version pinned in
+  `package.json`. The repository commits `pnpm-lock.yaml`, and CI uses
+  `pnpm install --frozen-lockfile`.
 * Optional peers — `impit` 0.14.x, `node-wreq` 4.x and `patchright` — currently
   require Node `>=20`. `happy-dom` enables the built-in Aliyun WAF captcha
   solver. On Node 18, inject a fetch implementation with
@@ -210,8 +212,8 @@ solved 200 true 2
 
 The same example lives in
 [`examples/quickstart.mjs`](https://github.com/originalFactor/wafer-ts/blob/main/examples/quickstart.mjs)
-and is run by CI after `npm run build` (`npm run example:quickstart`) and
-under Bun (`bun examples/quickstart.mjs`).
+and is run by CI after `pnpm run build` (`pnpm run example:quickstart`).
+You can also run it under Bun (`bun examples/quickstart.mjs`).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -675,16 +677,16 @@ and create a pull request. You can also simply open an issue with the tag
 1. Fork the project
 2. Clone your fork
    (`git clone https://github.com/<your-username>/wafer-ts.git`) and install
-   dependencies (`npm ci`)
+   dependencies (`pnpm install --frozen-lockfile`)
 3. Create your feature branch (`git checkout -b feature/my-feature`)
 4. Make your change; keep tests deterministic and offline
 5. Run the repository checks:
    ```bash
-   npm run typecheck
-   npm test
-   npm run build
-   npm run example:quickstart
-   npm pack --dry-run
+   pnpm run typecheck
+   pnpm test
+   pnpm run build
+   pnpm run example:quickstart
+   pnpm pack --dry-run
    ```
 6. Commit your changes (`git commit -m 'Add some feature'`)
 7. Push to the branch (`git push origin feature/my-feature`)

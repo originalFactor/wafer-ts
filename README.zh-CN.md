@@ -110,7 +110,8 @@ solver 注册表、RFC 6265 cookie jar、重试，以及只重放一次的请求
 * [![patchright][patchright-shield]][patchright-url]
 
 核心运行时没有必需依赖。`tsdown` 构建 ESM、CJS 与类型声明；Vitest 运行
-确定性的离线测试套件；GitHub Actions 验证 Node 18、20、22 与 24。
+确定性的离线测试套件；GitHub Actions 在 Node 22 上运行检查，在 Node 24 上
+构建和发布 tag 版本。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -120,7 +121,8 @@ solver 注册表、RFC 6265 cookie jar、重试，以及只重放一次的请求
 ### 前置要求
 
 * Node.js `>=18` 或 Bun。
-* npm（仓库提交了 `package-lock.json`，CI 使用 `npm ci`）。
+* 仓库开发使用 Node 22 与 `package.json` 中锁定版本的 pnpm。仓库提交了
+  `pnpm-lock.yaml`，CI 使用 `pnpm install --frozen-lockfile`。
 * 可选本地依赖 —— `impit` 0.14.x、`node-wreq` 4.x 与 `patchright` 目前要求
   Node `>=20`；`happy-dom` 用于内置 Aliyun WAF 验证码 solver。在 Node 18 上
   请通过 `createFetchTransport(fetch)` 注入 fetch，或提供自定义 `Transport`。
@@ -201,8 +203,8 @@ solved 200 true 2
 
 同一示例位于
 [`examples/quickstart.mjs`](https://github.com/originalFactor/wafer-ts/blob/main/examples/quickstart.mjs)，
-CI 会在 `npm run build` 后运行 `npm run example:quickstart`，并在 Bun 下
-运行 `bun examples/quickstart.mjs`。
+CI 会在 `pnpm run build` 后运行 `pnpm run example:quickstart`。也可以在 Bun
+下运行 `bun examples/quickstart.mjs`。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -634,16 +636,16 @@ const client = createClient({ transport: impit });
 
 1. Fork 项目
 2. 克隆你的 fork（`git clone https://github.com/<your-username>/wafer-ts.git`）
-   并安装依赖（`npm ci`）
+   并安装依赖（`pnpm install --frozen-lockfile`）
 3. 创建功能分支（`git checkout -b feature/my-feature`）
 4. 完成修改；测试必须保持确定性与离线
 5. 运行仓库检查：
    ```bash
-   npm run typecheck
-   npm test
-   npm run build
-   npm run example:quickstart
-   npm pack --dry-run
+   pnpm run typecheck
+   pnpm test
+   pnpm run build
+   pnpm run example:quickstart
+   pnpm pack --dry-run
    ```
 6. 提交修改（`git commit -m 'Add some feature'`）
 7. 推送分支（`git push origin feature/my-feature`）
