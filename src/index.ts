@@ -14,6 +14,7 @@ export { createAliyunWafSolver } from "./solvers/aliyun-waf";
 export { createBaxiaWarmSolver } from "./solvers/baxia-warm";
 export { createCloudflareSolver } from "./solvers/cloudflare";
 export { createPatchrightBrowserSolver } from "./browser/patchright";
+export { createPatchrightTurnstileSolver } from "./browser/turnstile";
 export {
   solveAcwScV2,
   extractArg1,
@@ -79,6 +80,10 @@ export type {
   ClientOptions,
   WaferClient,
   PatchrightBrowserSolverOptions,
+  PatchrightTurnstileSolverOptions,
+  TurnstileSolveInput,
+  TurnstileSolveResult,
+  TurnstileSolver,
 } from "./types";
 export type {
   WaferErrorOptions,

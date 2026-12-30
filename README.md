@@ -331,7 +331,7 @@ uses the status, headers, URL, body prefix and `truncated` flag.
 | `acw` | Executable inline JavaScript contains `acw_sc__v2` and a valid 40+ hex `var arg1` assignment; status-agnostic. | `acw-sc-v2`: pure-JS shuffle and XOR, returns `acw_sc__v2` cookie; one replay. | Prose/preformatted/data-block markers do not count. |
 | `aliyun-waf` | Captcha pages containing `aliyun_waf_` markup and a `requestInfo` object with string `sceneId`, `token` and `traceid` fields; status-agnostic. Legacy ACW pages remain under `acw`. | `aliyun-waf`: pure-JS ACW cookie calculation, or a bounded `happy-dom` captcha environment that completes slider verification and returns WAF cookies plus replay query parameters (`u_atoken`, `u_asig`, `u_aref`, `alichlgref`) and decoded POST form data when present. | Captcha solving requires the optional `happy-dom` peer. Challenge HTML is capped at 2 MiB, WAF state keeps at most 128 origins with 64 cookies per origin and a 30-minute idle expiry, and at most two captcha solves run concurrently. |
 | `baxia` | `RGV587` at status 200/403/429/503. At 200, TMD markers (`/_____tmd_____/punish`, `_____tmd_____`, `x5sec`) on any host with `bxpunish: 1` or a structural punish load, navigation, component or config target. | `baxia-warm`: one raw GET to the origin homepage `/` so homepage cookies such as `acw_tc`/`cna` enter the jar, then the pipeline replays the original request. | Sliders, signatures and captcha are not implemented. When already on `/` or the homepage still fails/challenges, returns `requiresBrowser: true` (`ERR_BROWSER_REQUIRED`). Use a custom/browser solver for the remaining steps. |
-| `cloudflare` | `cf-mitigated` containing `challenge` at any status; or at 403/429/503 body markers (`just a moment`, `cf-chl`, `window._cf_chl_opt`, `_cf_chl_ctx`, exact element id `challenge-form`, Turnstile markers, `challenge-platform` not followed by `/scripts/jsd/`). | `cloudflare-browser`: optional browser solver (default lazy `patchright`) returns cookies, mainly `cf_clearance`; one replay. | Best-effort browser clearance; no interactive CAPTCHA clicking or persistent profile. The JS-detections `jsd` beacon alone, normal 200 pages with Turnstile widgets, and Error 1020/origin block pages do not match. |
+| `cloudflare` | `cf-mitigated` containing `challenge` at any status; or at 403/429/503 body markers (`just a moment`, `cf-chl`, `window._cf_chl_opt`, `_cf_chl_ctx`, exact element id `challenge-form`, Turnstile markers, `challenge-platform` not followed by `/scripts/jsd/`). | `cloudflare-browser`: optional browser solver (default lazy `patchright`) returns cookies, mainly `cf_clearance`; one replay. | Best-effort browser clearance with optional Turnstile checkbox clicking; no image/audio CAPTCHA solving or persistent profile. The JS-detections `jsd` beacon alone, normal 200 pages with Turnstile widgets, and Error 1020/origin block pages do not match. |
 
 Other WAFs — Akamai, DataDome, Kasada, PerimeterX and others — are not built
 in. Add a `ChallengeDetector` and `Solver` (see below) when you need them.
@@ -471,6 +471,7 @@ const client = createClient({
     headless: false,
     channel: "chrome",
     timeoutMs: 60_000,
+    autoSolve: true,
   }),
 });
 ```
@@ -481,6 +482,7 @@ const client = createClient({
 | `channel` | omitted | Playwright channel such as `"chrome"`; omitted uses bundled Chromium. `{ headless: false, channel: "chrome" }` is recommended for real sites. |
 | `proxy` | omitted | `http(s)` or `socks5` proxy URL, parsed into Playwright `{ server, username?, password? }`. |
 | `timeoutMs` | `60000` | Total solve deadline; polls every 250 ms and aborts via the caller signal by closing the browser. |
+| `autoSolve` | `false` | Try clicking visible Turnstile checkboxes inside Cloudflare challenge frames, at most once every 1500 ms. |
 
 On `solve()`, the browser solver:
 
@@ -504,10 +506,71 @@ message names `patchright`, the install commands, and the custom
 `browserSolver` alternative. Timeouts throw `WaferError` with code
 `ERR_BROWSER_SOLVE_TIMEOUT`; caller aborts throw a `WaferError` carrying the
 abort reason (`ERR_BROWSER_SOLVE_ABORTED` or a rethrown `WaferError` reason).
-This is best-effort Turnstile/Cloudflare clearance only: there is no
-interactive CAPTCHA clicking and no persistent profile. Passing
+This is best-effort Cloudflare clearance. Set `autoSolve: true` to attempt
+Turnstile checkbox interaction; image/audio puzzles and persistent profiles
+are unsupported. Passing
 `browserSolver: false` gives `ERR_BROWSER_REQUIRED` when Cloudflare needs a
 browser.
+
+#### Turnstile response tokens
+
+`createPatchrightTurnstileSolver(options?)` returns a lazy `TurnstileSolver`
+with two workflows inspired by
+[cf-clearance-scraper](https://github.com/zfcsoftware/cf-clearance-scraper).
+It uses the same optional `patchright` installation and browser options as
+the clearance solver, with `autoSolve` defaulting to `true`.
+
+```ts
+import { createPatchrightTurnstileSolver } from "wafer-ts";
+
+const solver = createPatchrightTurnstileSolver({
+  headless: false,
+  channel: "chrome",
+  timeoutMs: 60_000,
+  autoSolve: true,
+});
+
+// Load the original page and read its completed widget.
+const result = await solver.solve({ url: "https://example.com/form" });
+console.log(result.token);
+
+// Supply a site key to render a minimal widget at the target URL instead.
+const minimal = await solver.solve({
+  url: "https://example.com/form",
+  siteKey: "your-site-key",
+  action: "login",
+  cData: "application-data",
+});
+console.log(minimal.token);
+```
+
+| Solve input | Behavior |
+| --- | --- |
+| `url` | Required absolute HTTP(S) URL for the widget's origin. |
+| `siteKey` | Omit to load the original page. Supply a non-empty key to replace only the target main document with a minimal page that loads the official Turnstile script. |
+| `action`, `cData`, `chlPageData` | Optional parameters passed to `turnstile.render()`; require `siteKey`. Original-page mode preserves the site's own widget configuration. |
+| `cookies` | Optional `StoredCookie[]` to seed the isolated browser context, for example `client.cookies?.getCookies(url)`. |
+| `signal` | Optional caller `AbortSignal`. |
+
+The solver polls `turnstile.getResponse()` and non-empty
+`cf-turnstile-response` / `cf-response` input or textarea fields. It returns
+the first available token with `{ token, cookies, userAgent }`; cookies are
+scoped to the input URL and may be empty. Token acquisition does not require
+a `cf_clearance` cookie. Each call uses a fresh browser and context and
+closes them when finished. The deadline covers loading, browser startup,
+navigation and polling. Error codes match the browser solver; other browser
+failures use `ERR_BROWSER_SOLVE_FAILED` and preserve their `cause`. Invalid
+`timeoutMs` throws `RangeError`; invalid solve inputs throw `TypeError`.
+
+Submit the token using the application's expected form field or API payload.
+Tokens expire after five minutes and are single use; the site's server must
+validate them with Turnstile Siteverify. Keep the browser's proxy/IP and
+User-Agent consistent with the submission when required by the site. The
+HTTP client does not automatically insert tokens into request bodies or
+solve widgets on ordinary 200 responses. The minimal-page workflow may fail
+for widgets tied to the original page's state; use original-page mode in
+that case. Automatic interaction handles visible checkboxes when available
+and cannot guarantee that a site will accept a token.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -583,10 +646,11 @@ All `WaferError` instances expose `code: string` and optional `cause`.
   cookie jar and one-replay handling
 - [x] Built-in ACW, Aliyun WAF captcha and Baxia warm-up solvers
 - [x] Optional `patchright` Cloudflare browser solver
+- [x] Turnstile tokens from original or minimal pages, with optional checkbox interaction
 - [x] Custom detectors, solvers and transports through public contracts
 - [ ] Additional built-in WAF detectors/solvers (Akamai, DataDome, Kasada,
   PerimeterX)
-- [ ] Interactive CAPTCHA clicking
+- [ ] Image/audio CAPTCHA solving
 - [ ] Persistent browser profiles
 
 The unchecked items are documented current limits, not built-in behavior
@@ -679,6 +743,8 @@ WAF.
 
 * [Python wafer](https://github.com/Averyy/wafer) — inspiration, Apache-2.0
   derivative attribution, ACW SC v2 algorithm notes and copied test fixtures.
+* [cf-clearance-scraper](https://github.com/zfcsoftware/cf-clearance-scraper)
+  — MIT-licensed inspiration for original-page and minimal-page Turnstile workflows.
 * [impit](https://www.npmjs.com/package/impit),
   [node-wreq](https://www.npmjs.com/package/node-wreq),
   [happy-dom](https://www.npmjs.com/package/happy-dom) and

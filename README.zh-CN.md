@@ -314,7 +314,7 @@ headers、URL、body 前缀与 `truncated` 标记。
 | `acw` | 可执行内联 JavaScript 同时包含 `acw_sc__v2` 与合法的 40+ 位十六进制 `var arg1` 赋值；不限制状态码。 | `acw-sc-v2`：纯 JS shuffle + XOR，返回 `acw_sc__v2` cookie；重放一次。 | 正文、`pre` 或数据块中的引用不算。 |
 | `aliyun-waf` | 包含 `aliyun_waf_` 标记及 `requestInfo` 对象（含字符串 `sceneId`、`token`、`traceid` 字段）的验证码页面；不限制状态码。传统 ACW 页面仍由 `acw` 检测。 | `aliyun-waf`：纯 JS 计算 ACW cookie；验证码则使用有上限的 `happy-dom` 环境完成滑块验证，返回 WAF cookie、重放查询参数（`u_atoken`、`u_asig`、`u_aref`、`alichlgref`），并在存在时解码 POST 表单数据。 | 验证码求解需要可选依赖 `happy-dom`。挑战 HTML 上限 2 MiB，WAF 状态最多保留 128 个 origin、每个 origin 64 个 cookie，空闲 30 分钟过期，最多同时运行两个验证码求解。 |
 | `baxia` | 状态 200/403/429/503 且包含 `RGV587`；或状态 200 且在任意站点上包含 TMD 标记（`/_____tmd_____/punish`、`_____tmd_____`、`x5sec`），并带有 `bxpunish: 1` 或结构性 punish 加载、导航、组件或配置目标。 | `baxia-warm`：向站点根路径 `/` 发一次原始 GET，让 `acw_tc`/`cna` 等首页 cookie 进入 jar，然后流水线重放原始请求。 | 未实现滑块、签名与验证码。已在 `/` 上或首页仍失败/被挑战时返回 `requiresBrowser: true`（`ERR_BROWSER_REQUIRED`），需自定义或浏览器 solver 处理后续步骤。 |
-| `cloudflare` | 任意状态 `cf-mitigated` 含 `challenge`；或 403/429/503 且包含 `just a moment`、`cf-chl`、`window._cf_chl_opt`、`_cf_chl_ctx`、id 恰为 `challenge-form` 的元素、Turnstile 标记，或后面不紧跟 `/scripts/jsd/` 的 `challenge-platform`。 | `cloudflare-browser`：可选浏览器 solver（默认懒加载 `patchright`）返回 cookie（主要是 `cf_clearance`）；重放一次。 | 尽力而为的浏览器通过；不点击交互式验证码，不使用持久 profile。仅含 JSD 遥测 beacon、普通 200 页面上的 Turnstile、Error 1020/origin 拦截页不会误判。 |
+| `cloudflare` | 任意状态 `cf-mitigated` 含 `challenge`；或 403/429/503 且包含 `just a moment`、`cf-chl`、`window._cf_chl_opt`、`_cf_chl_ctx`、id 恰为 `challenge-form` 的元素、Turnstile 标记，或后面不紧跟 `/scripts/jsd/` 的 `challenge-platform`。 | `cloudflare-browser`：可选浏览器 solver（默认懒加载 `patchright`）返回 cookie（主要是 `cf_clearance`）；重放一次。 | 尽力而为的浏览器通过，可选点击 Turnstile 复选框；不支持图片/音频验证码或持久 profile。仅含 JSD 遥测 beacon、普通 200 页面上的 Turnstile、Error 1020/origin 拦截页不会误判。 |
 
 Akamai、DataDome、Kasada、PerimeterX 等其他 WAF 未内置；需要时通过自定义
 `ChallengeDetector` 与 `Solver` 扩展（见下文）。
@@ -446,6 +446,7 @@ const client = createClient({
     headless: false,
     channel: "chrome",
     timeoutMs: 60_000,
+    autoSolve: true,
   }),
 });
 ```
@@ -456,6 +457,7 @@ const client = createClient({
 | `channel` | 省略 | Playwright channel，例如 `"chrome"`；省略时用自带 Chromium。真实站点建议 `{ headless: false, channel: "chrome" }`。 |
 | `proxy` | 省略 | `http(s)` 或 `socks5` 代理 URL，解析为 Playwright `{ server, username?, password? }`。 |
 | `timeoutMs` | `60000` | 总求解截止时间；每 250 ms 轮询，调用方 signal 中止时关闭浏览器。 |
+| `autoSolve` | `false` | 尝试点击 Cloudflare 挑战 frame 内可见的 Turnstile 复选框，每 1500 ms 最多尝试一次。 |
 
 调用 `solve()` 时：
 
@@ -476,9 +478,65 @@ const client = createClient({
 包含 `patchright`、安装命令以及自定义 `browserSolver` 备选方案。超时抛
 code 为 `ERR_BROWSER_SOLVE_TIMEOUT` 的 `WaferError`；调用方中止时抛携带原因
 的 `WaferError`（`ERR_BROWSER_SOLVE_ABORTED` 或原样重抛的 `WaferError`
-原因）。该 solver 只做尽力而为的 Turnstile/Cloudflare clearance，不点击
-交互式验证码，不使用持久 profile。设置 `browserSolver: false` 时，
+原因）。该 solver 尽力获取 Cloudflare clearance。设置 `autoSolve: true`
+可尝试点击 Turnstile 复选框；不支持图片/音频验证码或持久 profile。
+设置 `browserSolver: false` 时，
 Cloudflare 会以 `ERR_BROWSER_REQUIRED` 失败。
+
+#### Turnstile 响应 token
+
+`createPatchrightTurnstileSolver(options?)` 返回懒加载的 `TurnstileSolver`，
+参考 [cf-clearance-scraper](https://github.com/zfcsoftware/cf-clearance-scraper)
+提供两种流程。安装方式和浏览器选项与 clearance solver 相同，依赖可选
+`patchright`，其中 `autoSolve` 默认为 `true`。
+
+```ts
+import { createPatchrightTurnstileSolver } from "wafer-ts";
+
+const solver = createPatchrightTurnstileSolver({
+  headless: false,
+  channel: "chrome",
+  timeoutMs: 60_000,
+  autoSolve: true,
+});
+
+// 加载原始页面，读取页面内已完成验证的小组件。
+const result = await solver.solve({ url: "https://example.com/form" });
+console.log(result.token);
+
+// 指定 site key，在目标 URL 下渲染最小验证页面。
+const minimal = await solver.solve({
+  url: "https://example.com/form",
+  siteKey: "your-site-key",
+  action: "login",
+  cData: "application-data",
+});
+console.log(minimal.token);
+```
+
+| 求解输入 | 行为 |
+| --- | --- |
+| `url` | 必填，小组件所在来源的绝对 HTTP(S) URL。 |
+| `siteKey` | 省略时加载原始页面；提供非空 key 时仅将目标主文档替换为加载官方 Turnstile 脚本的最小页面。 |
+| `action`、`cData`、`chlPageData` | 传给 `turnstile.render()` 的可选参数，需要同时提供 `siteKey`。原始页面模式使用站点自己的小组件配置。 |
+| `cookies` | 可选 `StoredCookie[]`，用于播种隔离的浏览器 context，例如 `client.cookies?.getCookies(url)`。 |
+| `signal` | 可选的调用方 `AbortSignal`。 |
+
+solver 轮询 `turnstile.getResponse()`，并检查名称为
+`cf-turnstile-response` / `cf-response` 的 input 或 textarea 中的非空值。
+找到首个 token 后返回 `{ token, cookies, userAgent }`；cookies 仅包含匹配
+输入 URL 的项，允许为空。获取 token 不要求出现 `cf_clearance` cookie。
+每次调用使用独立 browser 和 context，完成后关闭。总超时覆盖依赖加载、
+浏览器启动、导航和轮询。错误码与浏览器 solver 相同；其他浏览器失败使用
+`ERR_BROWSER_SOLVE_FAILED` 并保留 `cause`。非法 `timeoutMs` 抛 `RangeError`，
+非法求解输入抛 `TypeError`。
+
+调用方应按站点要求，将 token 放入表单字段或 API 请求体。token 五分钟
+过期且只能使用一次，站点服务端仍须通过 Turnstile Siteverify 验证。
+站点有要求时，提交请求应与浏览器使用相同的代理/IP 和 User-Agent。HTTP
+客户端不会自动将 token 写入请求体，也不会自动求解普通 200 页面中的
+小组件。依赖原页面状态的小组件可能无法使用最小页面模式，此时使用
+原始页面模式。自动交互会在复选框可见时尝试点击，不保证站点接受 token。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -553,9 +611,10 @@ const client = createClient({ transport: impit });
   一次的处理
 - [x] 内置 ACW、Aliyun WAF 验证码与 Baxia 预热 solver
 - [x] 可选 `patchright` Cloudflare 浏览器 solver
+- [x] 从原始或最小页面获取 Turnstile token，可选自动点击复选框
 - [x] 通过公开契约扩展自定义 detector、solver 与 transport
 - [ ] 更多内置 WAF detector/solver（Akamai、DataDome、Kasada、PerimeterX）
-- [ ] 交互式验证码点击
+- [ ] 图片/音频验证码求解
 - [ ] 持久浏览器 profile
 
 未勾选项是当前已记录的边界，并非现有内置能力；详见
@@ -639,6 +698,8 @@ originalFactor - [github.com/originalFactor](https://github.com/originalFactor)
 
 * [Python wafer](https://github.com/Averyy/wafer) —— 灵感来源、Apache-2.0
   派生署名、ACW SC v2 算法说明与复制的测试夹具。
+* [cf-clearance-scraper](https://github.com/zfcsoftware/cf-clearance-scraper)
+  —— MIT 许可，原始页面与最小页面 Turnstile 流程的参考。
 * [impit](https://www.npmjs.com/package/impit)、
   [node-wreq](https://www.npmjs.com/package/node-wreq)、
   [happy-dom](https://www.npmjs.com/package/happy-dom) 与

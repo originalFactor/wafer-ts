@@ -362,4 +362,47 @@ export interface PatchrightBrowserSolverOptions {
   proxy?: string;
   /** Total solve timeout in milliseconds, default 60_000. */
   timeoutMs?: number;
+  /** Try clicking visible Turnstile checkboxes, default false. */
+  autoSolve?: boolean;
+}
+
+/** Options for the lazy patchright Turnstile token solver. */
+export interface PatchrightTurnstileSolverOptions
+  extends PatchrightBrowserSolverOptions {
+  /** Try clicking visible Turnstile checkboxes, default true. */
+  autoSolve?: boolean;
+}
+
+/** Input for obtaining a Turnstile token in an isolated browser context. */
+export interface TurnstileSolveInput {
+  /** Absolute HTTP(S) URL whose origin hosts the Turnstile widget. */
+  readonly url: string;
+  /** Render this site key on a minimal page; omitted loads the original page. */
+  readonly siteKey?: string;
+  /** Widget action passed to turnstile.render(); requires siteKey. */
+  readonly action?: string;
+  /** Widget custom data passed to turnstile.render(); requires siteKey. */
+  readonly cData?: string;
+  /** Challenge page data passed to turnstile.render(); requires siteKey. */
+  readonly chlPageData?: string;
+  /** Cookies to seed into the browser context, default empty. */
+  readonly cookies?: readonly StoredCookie[];
+  /** Caller abort signal, when provided. */
+  readonly signal?: AbortSignal;
+}
+
+/** Token and browser session data returned after Turnstile completes. */
+export interface TurnstileSolveResult {
+  /** Non-empty Turnstile response token for the caller to submit. */
+  readonly token: string;
+  /** Browser cookies matching the input URL; may be empty. */
+  readonly cookies: readonly CookieToSet[];
+  /** User agent of the browser that obtained the token. */
+  readonly userAgent: string;
+}
+
+/** Browser-based Turnstile token solver, independent of cookie clearance. */
+export interface TurnstileSolver {
+  /** Obtain a token from the original page or a widget rendered with siteKey. */
+  solve(input: TurnstileSolveInput): Promise<TurnstileSolveResult>;
 }

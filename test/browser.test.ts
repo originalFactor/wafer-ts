@@ -4,6 +4,7 @@ import {
   BrowserSolverUnavailableError,
   createCloudflareSolver,
   createPatchrightBrowserSolver,
+  createPatchrightTurnstileSolver,
 } from "../src/index";
 
 const require = createRequire(import.meta.url);
@@ -35,6 +36,15 @@ describe("patchright browser solver", () => {
     expect(solver.id).toBe("cloudflare-browser");
     expect(solver.challenges).toEqual(["cloudflare"]);
   });
+
+  it.skipIf(patchrightInstalled)(
+    "reports a missing optional peer when obtaining Turnstile tokens",
+    async () => {
+      await expect(createPatchrightTurnstileSolver().solve({
+        url: "https://example.com/",
+      })).rejects.toMatchObject({ code: "ERR_BROWSER_SOLVER_UNAVAILABLE" });
+    },
+  );
 
   it.skipIf(patchrightInstalled)(
     "throws a clear BrowserSolverUnavailableError when patchright is missing",
